@@ -77,6 +77,10 @@
       let sensorEnergy = 100;
       const levelDuration = 180;
       let previousFound = 0;
+      let tutorialVisible = true;
+      let victory = false;
+      let victoryAt = 0;
+      let audioContext = null;
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -105,6 +109,24 @@
 
       function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
+      }
+
+      function playTone(frequency, duration, type = "sine", volume = 0.05) {
+        try {
+          audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          oscillator.type = type;
+          oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+          gain.gain.setValueAtTime(volume, audioContext.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+          oscillator.start();
+          oscillator.stop(audioContext.currentTime + duration);
+        } catch (_) {
+          // Audio is optional; gameplay remains available when unsupported.
+        }
       }
 
       function pointToSegmentDistance(px, py, ax, ay, bx, by) {
@@ -208,6 +230,15 @@
         if (found > previousFound) {
           score += (found - previousFound) * 1000;
           previousFound = found;
+          playTone(660 + found * 70, 0.18, "triangle", 0.08);
+        }
+        if (found === heatSources.length && !victory) {
+          victory = true;
+          victoryAt = elapsed;
+          score += 2500;
+          playTone(523, 0.18, "triangle", 0.09);
+          window.setTimeout(() => playTone(659, 0.18, "triangle", 0.09), 180);
+          window.setTimeout(() => playTone(784, 0.32, "triangle", 0.09), 360);
         }
       }
 
@@ -734,6 +765,18 @@
           ctx.beginPath();
           ctx.arc(0, 0, 5, 0, Math.PI * 2);
           ctx.fill();
+
+          ctx.strokeStyle = "rgba(255, 224, 146, 0.72)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < 12; i++) {
+            const angle = i * Math.PI / 6 + elapsed * 0.8;
+            const inner = 12 + Math.sin(elapsed * 3 + i) * 3;
+            const outer = source.radius * 0.8;
+            ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+            ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+          }
+          ctx.stroke();
           ctx.restore();
         }
       }
@@ -811,6 +854,82 @@
         ctx.restore();
       }
 
+      function drawTutorial() {
+        if (!tutorialVisible) return;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(5, 12, 19, 0.82)";
+        ctx.fillRect(0, 0, world.width, world.height);
+
+        ctx.fillStyle = "#10212a";
+        ctx.beginPath();
+        ctx.roundRect(world.width / 2 - 270, world.height / 2 - 145, 540, 290, 18);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(244, 201, 111, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f4c96f";
+        ctx.font = "800 28px Inter, system-ui, sans-serif";
+        ctx.fillText("LEVEL 1  /  CABLE SURVEY", world.width / 2, world.height / 2 - 92);
+
+        ctx.fillStyle = "#eef4f1";
+        ctx.font = "700 17px Inter, system-ui, sans-serif";
+        ctx.fillText("Aim the radiant sensor at hidden heat sources.", world.width / 2, world.height / 2 - 42);
+        ctx.fillStyle = "#b8c8c7";
+        ctx.font = "600 15px Inter, system-ui, sans-serif";
+        ctx.fillText("WASD / Arrow Keys  -  Move and aim", world.width / 2, world.height / 2 - 5);
+        ctx.fillText("Q / E  -  Rotate the sensor beam", world.width / 2, world.height / 2 + 25);
+        ctx.fillText("Hold the beam on a target to detect it.", world.width / 2, world.height / 2 + 55);
+
+        ctx.fillStyle = "#d89b4d";
+        ctx.beginPath();
+        ctx.roundRect(world.width / 2 - 95, world.height / 2 + 82, 190, 42, 10);
+        ctx.fill();
+        ctx.fillStyle = "#10191d";
+        ctx.font = "800 14px Inter, system-ui, sans-serif";
+        ctx.fillText("START SURVEY", world.width / 2, world.height / 2 + 108);
+        ctx.restore();
+      }
+
+      function drawVictory() {
+        if (!victory) return;
+
+        const age = elapsed - victoryAt;
+        ctx.save();
+        ctx.fillStyle = `rgba(5, 12, 19, ${Math.min(0.82, 0.35 + age * 0.5)})`;
+        ctx.fillRect(0, 0, world.width, world.height);
+
+        const glow = ctx.createRadialGradient(
+          world.width / 2,
+          world.height / 2,
+          10,
+          world.width / 2,
+          world.height / 2,
+          260
+        );
+        glow.addColorStop(0, "rgba(255, 205, 109, 0.28)");
+        glow.addColorStop(1, "rgba(255, 205, 109, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(world.width / 2 - 260, world.height / 2 - 260, 520, 520);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f7cd78";
+        ctx.font = "800 18px Inter, system-ui, sans-serif";
+        ctx.fillText("LEVEL 1 COMPLETE", world.width / 2, world.height / 2 - 85);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 48px Inter, system-ui, sans-serif";
+        ctx.fillText("VICTORY", world.width / 2, world.height / 2 - 28);
+
+        ctx.fillStyle = "#bcd0cc";
+        ctx.font = "700 18px Inter, system-ui, sans-serif";
+        ctx.fillText(`${heatSources.length} HEAT TARGETS DETECTED`, world.width / 2, world.height / 2 + 20);
+        ctx.fillText(`FINAL SCORE  ${String(score).padStart(6, "0")}`, world.width / 2, world.height / 2 + 55);
+
+        ctx.restore();
+      }
+
       function render() {
         ctx.clearRect(0, 0, world.width, world.height);
         drawSky();
@@ -821,6 +940,8 @@
         drawGondola();
         drawForeground();
         drawHud();
+        drawTutorial();
+        drawVictory();
       }
 
       function loop(now) {
@@ -842,10 +963,19 @@
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Space"].includes(event.code)) {
           event.preventDefault();
         }
+        if (tutorialVisible && ["Enter", "Space"].includes(event.code)) {
+          tutorialVisible = false;
+          playTone(440, 0.12, "triangle", 0.06);
+        }
         keys.add(event.code);
       });
       window.addEventListener("keyup", (event) => keys.delete(event.code));
       canvas.addEventListener("pointerdown", (event) => {
+        if (tutorialVisible) {
+          tutorialVisible = false;
+          playTone(440, 0.12, "triangle", 0.06);
+          return;
+        }
         pointer.active = true;
         canvasPoint(event);
       });
