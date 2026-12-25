@@ -51,8 +51,16 @@
         speed: 280,
         cableIndex: 0,
         sensorDepth: 90,
-        sensorOffsetX: 0
+        sensorOffsetX: 0,
+        aimAngle: 0
       };
+
+      const heatSources = [
+        { x: 170, y: 575, radius: 36, discovered: false, phase: 0.2 },
+        { x: 520, y: 620, radius: 42, discovered: false, phase: 1.7 },
+        { x: 920, y: 590, radius: 38, discovered: false, phase: 2.9 },
+        { x: 1120, y: 625, radius: 32, discovered: false, phase: 4.1 }
+      ];
 
       const stars = Array.from({ length: 110 }, (_, i) => ({
         x: (i * 137.71) % world.width,
@@ -93,6 +101,15 @@
         return Math.max(min, Math.min(max, value));
       }
 
+      function pointToSegmentDistance(px, py, ax, ay, bx, by) {
+        const abx = bx - ax;
+        const aby = by - ay;
+        const lengthSquared = abx * abx + aby * aby;
+        if (lengthSquared === 0) return Math.hypot(px - ax, py - ay);
+        const t = clamp(((px - ax) * abx + (py - ay) * aby) / lengthSquared, 0, 1);
+        return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
+      }
+
       function update(dt) {
         elapsed += dt;
 
@@ -103,9 +120,18 @@
         if (keys.has("ArrowUp") || keys.has("KeyW")) ay -= 1;
         if (keys.has("ArrowDown") || keys.has("KeyS")) ay += 1;
 
+        if (keys.has("KeyQ")) player.aimAngle -= 1.25 * dt;
+        if (keys.has("KeyE")) player.aimAngle += 1.25 * dt;
+        player.aimAngle = clamp(player.aimAngle, -1.25, 1.25);
+
         if (pointer.active) {
           const dx = pointer.x - player.x;
           const dy = pointer.y - (player.y + 32);
+          player.aimAngle = clamp(
+            Math.atan2(dx, dy),
+            -1.25,
+            1.25
+          );
           player.sensorOffsetX += clamp(
             dx * dt * 2.5,
             -player.speed * dt,
@@ -139,6 +165,24 @@
           45,
           155
         );
+
+        const sensorX = player.x + player.sensorOffsetX;
+        const sensorY = player.y + 32 + player.sensorDepth;
+        const beamLength = 190;
+        const beamEndX = sensorX + Math.sin(player.aimAngle) * beamLength;
+        const beamEndY = sensorY + Math.cos(player.aimAngle) * beamLength;
+
+        for (const source of heatSources) {
+          const distance = pointToSegmentDistance(
+            source.x,
+            source.y,
+            sensorX,
+            sensorY,
+            beamEndX,
+            beamEndY
+          );
+          if (distance < source.radius * 0.62) source.discovered = true;
+        }
       }
 
       function drawSky() {
@@ -596,20 +640,62 @@
         ctx.lineTo(0, player.sensorDepth);
         ctx.stroke();
 
+        ctx.translate(0, player.sensorDepth);
+        ctx.rotate(player.aimAngle);
+
         ctx.fillStyle = "#1d3944";
         ctx.beginPath();
-        ctx.moveTo(-13, player.sensorDepth - 4);
-        ctx.lineTo(0, player.sensorDepth + 14);
-        ctx.lineTo(13, player.sensorDepth - 4);
+        ctx.moveTo(-13, -4);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(13, -4);
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle = "rgba(248, 199, 91, 0.7)";
+        const beamLength = 190;
+        const beamGradient = ctx.createLinearGradient(0, 14, 0, 14 + beamLength);
+        beamGradient.addColorStop(0, "rgba(255, 219, 111, 0.42)");
+        beamGradient.addColorStop(1, "rgba(255, 127, 55, 0)");
+        ctx.fillStyle = beamGradient;
+        ctx.beginPath();
+        ctx.moveTo(-7, 14);
+        ctx.lineTo(7, 14);
+        ctx.lineTo(24, 14 + beamLength);
+        ctx.lineTo(-24, 14 + beamLength);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(248, 199, 91, 0.82)";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, player.sensorDepth + 14, 18 + Math.sin(elapsed * 3) * 2, 0, Math.PI * 2);
+        ctx.arc(0, 14, 18 + Math.sin(elapsed * 3) * 2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      }
+
+      function drawHeatSources() {
+        for (const source of heatSources) {
+          if (!source.discovered) continue;
+
+          const pulse = 1 + Math.sin(elapsed * 4 + source.phase) * 0.12;
+          ctx.save();
+          ctx.translate(source.x, source.y);
+          ctx.scale(pulse, pulse);
+
+          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, source.radius);
+          glow.addColorStop(0, "rgba(255, 237, 151, 0.96)");
+          glow.addColorStop(0.22, "rgba(255, 161, 70, 0.72)");
+          glow.addColorStop(1, "rgba(255, 92, 42, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, source.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#ffe6a3";
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       function drawHud() {
@@ -634,6 +720,16 @@
         ctx.fillStyle = "#d7e2df";
         ctx.font = "600 14px Inter, system-ui, sans-serif";
         ctx.fillText("WASD / ARROWS TO AIM", world.width - 218, 57);
+        ctx.fillText("Q / E TO ROTATE", world.width - 218, 70);
+
+        const found = heatSources.filter((source) => source.discovered).length;
+        ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
+        ctx.beginPath();
+        ctx.roundRect(world.width - 238, 86, 214, 42, 10);
+        ctx.fill();
+        ctx.fillStyle = found > 0 ? "#ffc96b" : "#aabcc3";
+        ctx.font = "700 13px Inter, system-ui, sans-serif";
+        ctx.fillText(`HEAT SOURCES  ${found} / ${heatSources.length}`, world.width - 218, 112);
 
         ctx.restore();
       }
@@ -644,6 +740,7 @@
         drawMountains();
         drawCableSystem();
         drawServiceGondola();
+        drawHeatSources();
         drawGondola();
         drawForeground();
         drawHud();
@@ -665,7 +762,7 @@
 
       window.addEventListener("resize", resize);
       window.addEventListener("keydown", (event) => {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Space"].includes(event.code)) {
           event.preventDefault();
         }
         keys.add(event.code);
