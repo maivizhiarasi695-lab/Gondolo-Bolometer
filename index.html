@@ -58,7 +58,10 @@
         sensorAActive: true,
         sensorBActive: true,
         sensorAActivations: 0,
-        sensorBActivations: 0
+        sensorBActivations: 0,
+        aimAngleC: 0,
+        sensorCActive: true,
+        sensorCActivations: 0
       };
 
       const heatSources = [
@@ -66,8 +69,9 @@
         { x: 974, y: 404, radius: 32, discovered: false, phase: 1.7 },
         { x: 210, y: 227, radius: 22, discovered: false, phase: 2.9, type: "sheave", name: "WEST SHEAVE" },
         { x: 1060, y: 250, radius: 22, discovered: false, phase: 4.1, type: "sheave", name: "EAST SHEAVE" },
-        { x: 630, y: 570, radius: 34, discovered: false, phase: 5.2, name: "NORTH CHAMBER" },
-        { x: 850, y: 610, radius: 34, discovered: false, phase: 6.1, name: "SOUTH CHAMBER" }
+        { x: 630, y: 570, radius: 34, discovered: false, phase: 5.2, name: "NORTH CHAMBER", requiredSensor: "A" },
+        { x: 850, y: 610, radius: 34, discovered: false, phase: 6.1, name: "SOUTH CHAMBER", requiredSensor: "B" },
+        { x: 430, y: 535, radius: 34, discovered: false, phase: 7.0, name: "EAST CHAMBER", requiredSensor: "C" }
       ];
 
       const stars = Array.from({ length: 110 }, (_, i) => ({
@@ -220,21 +224,25 @@
 
         if (keys.has("KeyQ")) {
           if (player.activeSensor === "A") player.aimAngle -= 1.25 * dt;
-          else player.aimAngleB -= 1.25 * dt;
+          else if (player.activeSensor === "B") player.aimAngleB -= 1.25 * dt;
+          else if (player.activeSensor === "C") player.aimAngleC -= 1.25 * dt;
         }
         if (keys.has("KeyE")) {
           if (player.activeSensor === "A") player.aimAngle += 1.25 * dt;
-          else player.aimAngleB += 1.25 * dt;
+          else if (player.activeSensor === "B") player.aimAngleB += 1.25 * dt;
+          else if (player.activeSensor === "C") player.aimAngleC += 1.25 * dt;
         }
         player.aimAngle = clamp(player.aimAngle, -1.25, 1.25);
         player.aimAngleB = clamp(player.aimAngleB, -1.25, 1.25);
+        player.aimAngleC = clamp(player.aimAngleC, -1.25, 1.25);
 
         if (pointer.active) {
           const dx = pointer.x - player.x;
           const dy = pointer.y - (player.y + 32);
           const aim = clamp(Math.atan2(dx, dy), -1.25, 1.25);
           if (player.activeSensor === "A") player.aimAngle = aim;
-          else player.aimAngleB = aim;
+          else if (player.activeSensor === "B") player.aimAngleB = aim;
+          else if (player.activeSensor === "C") player.aimAngleC = aim;
           player.sensorOffsetX += clamp(
             dx * dt * 2.5,
             -player.speed * dt,
@@ -294,6 +302,7 @@
         if (player.sensorAActive) {
           const alignmentDriftA = player.aimAngle + crosswind * 0.055;
           beams.push({
+            label: "A",
             x1: sensorX - 18,
             y1: sensorY,
             x2: sensorX - 18 + Math.sin(alignmentDriftA) * beamLength,
@@ -303,16 +312,28 @@
         if (player.sensorBActive) {
           const alignmentDriftB = player.aimAngleB + crosswind * 0.055;
           beams.push({
+            label: "B",
             x1: sensorX + 18,
             y1: sensorY,
             x2: sensorX + 18 + Math.sin(alignmentDriftB) * beamLength,
             y2: sensorY + Math.cos(alignmentDriftB) * beamLength
           });
         }
+        if (player.sensorCActive) {
+          const alignmentDriftC = player.aimAngleC + crosswind * 0.055;
+          beams.push({
+            label: "C",
+            x1: sensorX,
+            y1: sensorY,
+            x2: sensorX + Math.sin(alignmentDriftC) * beamLength,
+            y2: sensorY + Math.cos(alignmentDriftC) * beamLength
+          });
+        }
 
         for (const source of heatSources) {
           const sourceY = source.type === "sheave" ? cableY(source.x) : source.y;
           for (const beam of beams) {
+            if (source.requiredSensor && source.requiredSensor !== beam.label) continue;
             const distance = pointToSegmentDistance(
               source.x,
               sourceY,
@@ -340,7 +361,7 @@
           previousFound = found;
           playTone(660 + found * 70, 0.18, "triangle", 0.08);
         }
-        if (found === heatSources.length && !victory) {
+        if (level === 1 && found === heatSources.length && !victory) {
           victory = true;
           victoryAt = elapsed;
           score += 2500;
@@ -368,11 +389,13 @@
         if (level === 2 && level2StartedAt !== null && !victory && !level2TimedOut) {
           const level2Elapsed = elapsed - level2StartedAt;
           const chamberTargets = heatSources.filter((source) =>
-            source.name === "NORTH CHAMBER" || source.name === "SOUTH CHAMBER"
+            source.name === "NORTH CHAMBER" ||
+            source.name === "SOUTH CHAMBER" ||
+            source.name === "EAST CHAMBER"
           );
           const detectedChambers = chamberTargets.filter((source) => source.discovered).length;
 
-          if (detectedChambers === 2) {
+          if (detectedChambers === 3) {
             victory = true;
             victoryAt = elapsed;
             score += 3000 + Math.max(0, Math.ceil(level2Duration - level2Elapsed)) * 20;
@@ -1042,7 +1065,12 @@
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle = label === "A" ? "rgba(248, 199, 91, 0.82)" : "rgba(117, 220, 214, 0.82)";
+        ctx.strokeStyle =
+          label === "A"
+            ? "rgba(248, 199, 91, 0.82)"
+            : label === "B"
+              ? "rgba(117, 220, 214, 0.82)"
+              : "rgba(198, 149, 255, 0.82)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 14, 18 + Math.sin(elapsed * 3) * 2, 0, Math.PI * 2);
@@ -1064,6 +1092,7 @@
         ctx.translate(0, player.sensorDepth);
         drawDualSensorHead(-18, player.aimAngle, "A", player.sensorAActive);
         drawDualSensorHead(18, player.aimAngleB, "B", player.sensorBActive);
+        drawDualSensorHead(0, player.aimAngleC, "C", player.sensorCActive);
 
         if (beamHitFrames > 0) {
           ctx.fillStyle = "#fff2b0";
@@ -1158,7 +1187,7 @@
         ctx.fillText("WASD / ARROWS TO AIM", world.width - 218, 57);
         ctx.fillText("Q / E TO ROTATE", world.width - 218, 70);
         ctx.fillStyle = player.activeSensor === "A" ? "#f4c96f" : "#75d5d1";
-        ctx.fillText(`SENSOR ${player.activeSensor}  |  1 / 2 SELECT  |  X ACTIVATE`, world.width - 218, 82);
+        ctx.fillText(`SENSOR ${player.activeSensor}  |  1 / 2 / 3 SELECT  |  X`, world.width - 218, 82);
 
         const found = heatSources.filter((source) => source.discovered).length;
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
@@ -1169,10 +1198,12 @@
         ctx.font = "700 13px Inter, system-ui, sans-serif";
         if (level === 2) {
           const chamberTargets = heatSources.filter((source) =>
-            source.name === "NORTH CHAMBER" || source.name === "SOUTH CHAMBER"
+            source.name === "NORTH CHAMBER" ||
+            source.name === "SOUTH CHAMBER" ||
+            source.name === "EAST CHAMBER"
           );
           const chamberFound = chamberTargets.filter((source) => source.discovered).length;
-          ctx.fillText(`TARGETS  ${chamberFound} / 2`, world.width - 218, 112);
+          ctx.fillText(`TARGETS  ${chamberFound} / 3`, world.width - 218, 112);
         } else {
           ctx.fillText(`HEAT SOURCES  ${found} / ${heatSources.length}`, world.width - 218, 112);
         }
@@ -1193,7 +1224,7 @@
         ctx.fillRect(world.width - 218, 168, 174 * found / heatSources.length, 4);
 
         const totalActivations =
-          player.sensorAActivations + player.sensorBActivations;
+          player.sensorAActivations + player.sensorBActivations + player.sensorCActivations;
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
         ctx.beginPath();
         ctx.roundRect(world.width - 238, 232, 214, 54, 10);
@@ -1204,7 +1235,7 @@
         ctx.fillStyle = "#90a7a8";
         ctx.font = "600 11px Inter, system-ui, sans-serif";
         ctx.fillText(
-          `A ${player.sensorAActivations}   |   B ${player.sensorBActivations}`,
+          `A ${player.sensorAActivations}  |  B ${player.sensorBActivations}  |  C ${player.sensorCActivations}`,
           world.width - 218,
           274
         );
@@ -1282,7 +1313,7 @@
         ctx.fillStyle = "#b8c8c7";
         ctx.font = "600 15px Inter, system-ui, sans-serif";
         ctx.fillText("WASD / Arrow Keys  -  Move and aim", world.width / 2, world.height / 2 - 5);
-        ctx.fillText("1 / 2  -  Select sensor A or B", world.width / 2, world.height / 2 + 25);
+        ctx.fillText("1 / 2 / 3  -  Select sensor A, B or C", world.width / 2, world.height / 2 + 25);
         ctx.fillText("Q / E  -  Rotate selected beam", world.width / 2, world.height / 2 + 55);
         ctx.fillText("X  -  Activate or deactivate selected sensor", world.width / 2, world.height / 2 + 85);
 
@@ -1329,10 +1360,12 @@
         ctx.font = "700 18px Inter, system-ui, sans-serif";
         const detectedCount = level === 2
           ? heatSources.filter((source) =>
-              source.name === "NORTH CHAMBER" || source.name === "SOUTH CHAMBER"
+              source.name === "NORTH CHAMBER" ||
+              source.name === "SOUTH CHAMBER" ||
+              source.name === "EAST CHAMBER"
             ).filter((source) => source.discovered).length
           : heatSources.filter((source) => source.discovered).length;
-        const targetCount = level === 2 ? 2 : heatSources.length;
+        const targetCount = level === 2 ? 3 : heatSources.length;
         const accuracy = beamAttempts > 0
           ? clamp(Math.round(successfulBeamHits / beamAttempts * 100), 0, 100)
           : clamp(successfulBeamHits * 25, 0, 100);
@@ -1374,7 +1407,7 @@
 
         ctx.fillStyle = "#cbd8d5";
         ctx.font = "700 16px Inter, system-ui, sans-serif";
-        ctx.fillText("Detect both hidden chamber targets before 60 seconds.", world.width / 2, world.height / 2 + 32);
+        ctx.fillText("Align Sensors A, B and C on all three targets within 60 seconds.", world.width / 2, world.height / 2 + 32);
         ctx.fillStyle = "#d89b4d";
         ctx.beginPath();
         ctx.roundRect(world.width / 2 - 105, world.height / 2 + 70, 210, 44, 10);
@@ -1427,14 +1460,18 @@
           level2TimedOut = false;
           level2StartedAt = elapsed;
           heatSources.forEach((source) => {
-            if (source.name === "NORTH CHAMBER" || source.name === "SOUTH CHAMBER") {
+            if (
+              source.name === "NORTH CHAMBER" ||
+              source.name === "SOUTH CHAMBER" ||
+              source.name === "EAST CHAMBER"
+            ) {
               source.discovered = false;
             }
           });
           sensorEnergy = 100;
           playTone(440, 0.14, "triangle", 0.06);
         }
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Digit1", "Digit2", "KeyX", "Space"].includes(event.code)) {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Digit1", "Digit2", "Digit3", "KeyX", "Space"].includes(event.code)) {
           event.preventDefault();
         }
         if (tutorialVisible && ["Enter", "Space"].includes(event.code)) {
@@ -1449,16 +1486,23 @@
           player.activeSensor = "B";
           playTone(520, 0.08, "sine", 0.04);
         }
+        if (event.code === "Digit3") {
+          player.activeSensor = "C";
+          playTone(620, 0.08, "sine", 0.04);
+        }
         if (event.code === "KeyX") {
           if (player.activeSensor === "A") {
             player.sensorAActive = !player.sensorAActive;
             player.sensorAActivations++;
-          } else {
+          } else if (player.activeSensor === "B") {
             player.sensorBActive = !player.sensorBActive;
             player.sensorBActivations++;
+          } else {
+            player.sensorCActive = !player.sensorCActive;
+            player.sensorCActivations++;
           }
           const totalActivations =
-            player.sensorAActivations + player.sensorBActivations;
+            player.sensorAActivations + player.sensorBActivations + player.sensorCActivations;
           playTone(
             totalActivations % 3 === 0 ? 720 : 520,
             0.14,
@@ -1489,8 +1533,4 @@
       canvas.addEventListener("pointercancel", () => { pointer.active = false; });
 
       resize();
-      requestAnimationFrame(loop);
-    })();
-  </script>
-</body>
-</html>
+      requestAnima
