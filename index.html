@@ -56,10 +56,10 @@
       };
 
       const heatSources = [
-        { x: 170, y: 575, radius: 36, discovered: false, phase: 0.2 },
-        { x: 520, y: 620, radius: 42, discovered: false, phase: 1.7 },
-        { x: 920, y: 590, radius: 38, discovered: false, phase: 2.9 },
-        { x: 1120, y: 625, radius: 32, discovered: false, phase: 4.1 }
+        { x: 96, y: 404, radius: 32, discovered: false, phase: 0.2 },
+        { x: 974, y: 404, radius: 32, discovered: false, phase: 1.7 },
+        { x: 520, y: 620, radius: 42, discovered: false, phase: 2.9 },
+        { x: 920, y: 590, radius: 38, discovered: false, phase: 4.1 }
       ];
 
       const stars = Array.from({ length: 110 }, (_, i) => ({
@@ -340,21 +340,6 @@
           ctx.lineTo(166, yy);
           ctx.stroke();
         }
-
-        const glow = ctx.createRadialGradient(96, 404, 4, 96, 404, 90);
-        glow.addColorStop(0, "rgba(255, 188, 91, 0.38)");
-        glow.addColorStop(1, "rgba(255, 188, 91, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(20, 320, 152, 168);
-
-        ctx.fillStyle = "#d9a85d";
-        ctx.beginPath();
-        ctx.arc(96, 404, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgba(255, 210, 134, 0.55)";
-        ctx.beginPath();
-        ctx.arc(96, 404, 18 + Math.sin(elapsed * 2.4) * 3, 0, Math.PI * 2);
-        ctx.fill();
 
         ctx.fillStyle = "#0c1317";
         ctx.fillRect(12, 516, 198, 134);
