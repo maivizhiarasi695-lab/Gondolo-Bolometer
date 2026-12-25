@@ -74,6 +74,12 @@
         { x: 430, y: 535, radius: 34, discovered: false, phase: 7.0, name: "EAST CHAMBER", requiredSensor: "C" }
       ];
 
+      const mechanisms = [
+        { label: "A", name: "NORTH SHEAVE", targetName: "NORTH CHAMBER", x: 630, color: "#f4c96f" },
+        { label: "B", name: "SOUTH SHEAVE", targetName: "SOUTH CHAMBER", x: 850, color: "#75d5d1" },
+        { label: "C", name: "EAST SHEAVE", targetName: "EAST CHAMBER", x: 430, color: "#c695ff" }
+      ];
+
       const stars = Array.from({ length: 110 }, (_, i) => ({
         x: (i * 137.71) % world.width,
         y: 18 + ((i * 83.47) % 270),
@@ -195,7 +201,7 @@
         let beamHit = false;
         lightningFlash = Math.max(0, lightningFlash - dt * 2.8);
 
-        const anySensorActive = player.sensorAActive || player.sensorBActive;
+        const anySensorActive = player.sensorAActive || player.sensorBActive || player.sensorCActive;
         if (anySensorActive && keys.has("Space")) beamAttempts++;
 
         const windStrength = level === 2 ? 0.42 : 0.14;
@@ -610,6 +616,7 @@
         }
 
         drawAmbientCableLights();
+        if (level === 2) drawMechanismConnections();
         drawTowers();
       }
 
@@ -675,9 +682,14 @@
         }
       }
 
-      function drawSheaveStation(x, side) {
+      function drawSheaveStation(x, side, mechanismLabel = null) {
         const y = cableY(x);
-        const source = heatSources.find((item) => item.type === "sheave" && item.x === x);
+        const mechanism = mechanismLabel
+          ? mechanisms.find((item) => item.label === mechanismLabel)
+          : null;
+        const source = mechanism
+          ? heatSources.find((item) => item.name === mechanism.targetName)
+          : heatSources.find((item) => item.type === "sheave" && item.x === x);
         ctx.save();
         ctx.translate(x, y);
 
@@ -721,6 +733,47 @@
         ctx.arc(0, 0, 5, 0, Math.PI * 2);
         ctx.fill();
 
+        if (mechanism) {
+          ctx.fillStyle = "rgba(7, 20, 31, 0.92)";
+          ctx.beginPath();
+          ctx.roundRect(-48, 34, 96, 25, 7);
+          ctx.fill();
+          ctx.textAlign = "center";
+          ctx.fillStyle = source?.discovered ? "#76d3a6" : mechanism.color;
+          ctx.font = "800 10px Inter, system-ui, sans-serif";
+          ctx.fillText(
+            `${mechanism.label}  ${source?.discovered ? "DETECTED" : "SCANNING"}`,
+            0,
+            51
+          );
+        }
+
+        ctx.restore();
+      }
+
+      function drawMechanismConnections() {
+        ctx.save();
+        ctx.setLineDash([6, 7]);
+        ctx.lineWidth = 2;
+        for (const mechanism of mechanisms) {
+          const target = heatSources.find((source) => source.name === mechanism.targetName);
+          if (!target) continue;
+          const startY = cableY(mechanism.x);
+          ctx.strokeStyle = target.discovered
+            ? "rgba(118, 211, 166, 0.86)"
+            : `${mechanism.color}99`;
+          ctx.beginPath();
+          ctx.moveTo(mechanism.x, startY);
+          ctx.bezierCurveTo(
+            mechanism.x + (target.x - mechanism.x) * 0.35,
+            startY + 72,
+            target.x - (target.x - mechanism.x) * 0.25,
+            target.y - 70,
+            target.x,
+            target.y
+          );
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -758,10 +811,12 @@
         drawSheaveStation(210, 1);
         drawSheaveStation(1060, -1);
         if (level === 2) {
+          drawTower(430);
+          drawSheaveStation(430, -1, "C");
           drawTower(630);
-          drawSheaveStation(630, 1);
+          drawSheaveStation(630, 1, "A");
           drawTower(850);
-          drawSheaveStation(850, -1);
+          drawSheaveStation(850, -1, "B");
         }
       }
 
@@ -1227,7 +1282,7 @@
           player.sensorAActivations + player.sensorBActivations + player.sensorCActivations;
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
         ctx.beginPath();
-        ctx.roundRect(world.width - 238, 232, 214, 54, 10);
+        ctx.roundRect(world.width - 238, 232, 214, level === 2 ? 98 : 54, 10);
         ctx.fill();
         ctx.fillStyle = "#dce8e5";
         ctx.font = "700 12px Inter, system-ui, sans-serif";
@@ -1239,6 +1294,35 @@
           world.width - 218,
           274
         );
+
+        if (level === 2) {
+          ctx.fillStyle = "#90a7a8";
+          ctx.font = "700 10px Inter, system-ui, sans-serif";
+          ctx.fillText("MECHANISM FEEDBACK", world.width - 218, 294);
+          for (let i = 0; i < mechanisms.length; i++) {
+            const mechanism = mechanisms[i];
+            const target = heatSources.find((source) => source.name === mechanism.targetName);
+            const active = mechanism.label === "A"
+              ? player.sensorAActive
+              : mechanism.label === "B"
+                ? player.sensorBActive
+                : player.sensorCActive;
+            const detected = Boolean(target?.discovered);
+            const rowY = 310 + i * 18;
+
+            ctx.fillStyle = detected ? "#76d3a6" : active ? mechanism.color : "#65747a";
+            ctx.beginPath();
+            ctx.arc(world.width - 218 + 5, rowY - 3, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = detected ? "#76d3a6" : active ? "#dce8e5" : "#65747a";
+            ctx.font = "700 10px Inter, system-ui, sans-serif";
+            ctx.fillText(
+              `${mechanism.label} ${mechanism.name.replace(" SHEAVE", "")}  ${detected ? "DETECTED" : active ? "SCANNING" : "OFF"}`,
+              world.width - 218 + 15,
+              rowY
+            );
+          }
+        }
 
         const windLabel = Math.abs(crosswind) < 0.08
           ? "CALM"
