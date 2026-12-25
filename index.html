@@ -93,6 +93,8 @@
       let beamHitFrames = 0;
       let score = 0;
       let sensorEnergy = 100;
+      const sensorActivationCost = 18;
+      let energyDepletedAt = 0;
       const levelDuration = 180;
       let previousFound = 0;
       let tutorialVisible = true;
@@ -297,10 +299,24 @@
 
         cargoImpact = Math.max(0, cargoImpact - dt);
 
-        if (beamHitFrames > 0) {
-          sensorEnergy = clamp(sensorEnergy - dt * 3.5, 0, 100);
+        const activeSensorCount =
+          (player.sensorAActive ? 1 : 0)
+          + (player.sensorBActive ? 1 : 0)
+          + (player.sensorCActive ? 1 : 0);
+        if (activeSensorCount > 0) {
+          const operatingDrain = activeSensorCount * (beamHitFrames > 0 ? 2.4 : 1.2);
+          sensorEnergy = clamp(sensorEnergy - dt * operatingDrain, 0, 100);
         } else {
           sensorEnergy = clamp(sensorEnergy + dt * 5.5, 0, 100);
+        }
+
+        if (sensorEnergy <= 0) {
+          if (!energyDepletedAt) energyDepletedAt = elapsed;
+          player.sensorAActive = false;
+          player.sensorBActive = false;
+          player.sensorCActive = false;
+        } else if (sensorEnergy >= 25) {
+          energyDepletedAt = 0;
         }
 
         let ax = 0;
@@ -535,6 +551,7 @@
           heatSources.forEach((source) => { source.discovered = false; });
           previousFound = 0;
           sensorEnergy = 100;
+          energyDepletedAt = 0;
           level2StartedAt = null;
           level2TimedOut = false;
         }
@@ -1492,18 +1509,27 @@
 
         ctx.fillStyle = "#90a7a8";
         ctx.font = "700 11px Inter, system-ui, sans-serif";
-        ctx.fillText("SENSOR ENERGY", world.width - 218, 132);
+        ctx.fillText(
+          `SENSOR ENERGY  ${Math.ceil(sensorEnergy)}%  -${sensorActivationCost} / ACTIVATION`,
+          world.width - 218,
+          132
+        );
         ctx.fillStyle = "rgba(182, 205, 202, 0.18)";
         ctx.fillRect(world.width - 218, 140, 174, 8);
         ctx.fillStyle = sensorEnergy > 25 ? "#76d3bd" : "#ff7563";
         ctx.fillRect(world.width - 218, 140, 174 * sensorEnergy / 100, 8);
+        if (sensorEnergy < sensorActivationCost) {
+          ctx.fillStyle = "#ff7563";
+          ctx.font = "800 10px Inter, system-ui, sans-serif";
+          ctx.fillText("INSUFFICIENT ENERGY - RECHARGE", world.width - 218, 154);
+        }
 
         ctx.fillStyle = "#90a7a8";
-        ctx.fillText("LEVEL PROGRESS", world.width - 218, 160);
+        ctx.fillText("LEVEL PROGRESS", world.width - 218, 164);
         ctx.fillStyle = "rgba(182, 205, 202, 0.18)";
-        ctx.fillRect(world.width - 218, 168, 174, 4);
+        ctx.fillRect(world.width - 218, 172, 174, 4);
         ctx.fillStyle = "#f4c96f";
-        ctx.fillRect(world.width - 218, 168, 174 * found / heatSources.length, 4);
+        ctx.fillRect(world.width - 218, 172, 174 * found / heatSources.length, 4);
 
         const totalActivations =
           player.sensorAActivations + player.sensorBActivations + player.sensorCActivations;
@@ -1634,7 +1660,6 @@
         ctx.fillText("WASD / Arrow Keys  -  Move and aim", world.width / 2, world.height / 2 - 5);
         ctx.fillText("1 / 2 / 3  -  Select sensor A, B or C", world.width / 2, world.height / 2 + 25);
         ctx.fillText("Q / E  -  Rotate selected beam", world.width / 2, world.height / 2 + 55);
-        ctx.fillText("X  -  Activate or deactivate selected sensor", world.width / 2, world.height / 2 + 85);
 
         ctx.fillStyle = "#d89b4d";
         ctx.beginPath();
@@ -1788,6 +1813,7 @@
             }
           });
           sensorEnergy = 100;
+          energyDepletedAt = 0;
           playTone(440, 0.14, "triangle", 0.06);
         }
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Digit1", "Digit2", "Digit3", "KeyX", "Space"].includes(event.code)) {
@@ -1810,16 +1836,33 @@
           playTone(620, 0.08, "sine", 0.04);
         }
         if (event.code === "KeyX") {
-          if (player.activeSensor === "A") {
-            player.sensorAActive = !player.sensorAActive;
-            player.sensorAActivations++;
-          } else if (player.activeSensor === "B") {
-            player.sensorBActive = !player.sensorBActive;
-            player.sensorBActivations++;
-          } else {
-            player.sensorCActive = !player.sensorCActive;
-            player.sensorCActivations++;
+          const activeNow =
+            player.activeSensor === "A"
+              ? player.sensorAActive
+              : player.activeSensor === "B"
+                ? player.sensorBActive
+                : player.sensorCActive;
+
+          if (!activeNow && sensorEnergy < sensorActivationCost) {
+            playTone(110, 0.24, "square", 0.07);
+            energyDepletedAt ||= elapsed;
+            return;
           }
+
+          if (activeNow) {
+            if (player.activeSensor === "A") player.sensorAActive = false;
+            else if (player.activeSensor === "B") player.sensorBActive = false;
+            else player.sensorCActive = false;
+          } else {
+            sensorEnergy = clamp(sensorEnergy - sensorActivationCost, 0, 100);
+            if (player.activeSensor === "A") player.sensorAActive = true;
+            else if (player.activeSensor === "B") player.sensorBActive = true;
+            else player.sensorCActive = true;
+          }
+
+          if (player.activeSensor === "A") player.sensorAActivations++;
+          else if (player.activeSensor === "B") player.sensorBActivations++;
+          else player.sensorCActivations++;
           const totalActivations =
             player.sensorAActivations + player.sensorBActivations + player.sensorCActivations;
           playTone(
