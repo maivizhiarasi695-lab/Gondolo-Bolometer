@@ -93,6 +93,13 @@
       let level = 1;
       let conveyorDirection = 1;
       let conveyorReversedAt = 0;
+      let cargoImpact = 0;
+      const laneCargo = [
+        { lane: "A", phase: 0.08, width: 44, height: 28, color: "#6f8f80", type: "container" },
+        { lane: "A", phase: 0.58, width: 34, height: 34, color: "#a85f43", type: "barrier" },
+        { lane: "B", phase: 0.28, width: 46, height: 30, color: "#687d93", type: "container" },
+        { lane: "B", phase: 0.78, width: 38, height: 32, color: "#b58a46", type: "barrier" }
+      ];
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -160,10 +167,23 @@
         return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
       }
 
+      function getLaneCargoX(item) {
+        if (item.lane === "A") {
+          return conveyorDirection === 1
+            ? (item.phase * world.width + elapsed * 28) % world.width
+            : world.width - ((item.phase * world.width + elapsed * 28) % world.width);
+        }
+        return conveyorDirection === 1
+          ? world.width - ((item.phase * world.width + elapsed * 22) % world.width)
+          : (item.phase * world.width + elapsed * 22) % world.width;
+      }
+
       function update(dt) {
         elapsed += dt;
         lockedSource = null;
         let beamHit = false;
+
+        cargoImpact = Math.max(0, cargoImpact - dt);
 
         if (beamHitFrames > 0) {
           sensorEnergy = clamp(sensorEnergy - dt * 3.5, 0, 100);
@@ -228,6 +248,24 @@
           45,
           155
         );
+
+        if (level === 2) {
+          for (const cargo of laneCargo) {
+            const cargoX = getLaneCargoX(cargo);
+            const cargoY = cargo.lane === "A"
+              ? cableY(cargoX) + 48
+              : cableY(cargoX) + 106;
+            const distance = Math.hypot(
+              player.x - cargoX,
+              player.y - cargoY
+            );
+            if (distance < 48) {
+              cargoImpact = 0.35;
+              sensorEnergy = clamp(sensorEnergy - dt * 18, 0, 100);
+              player.vx *= 0.82;
+            }
+          }
+        }
 
         const sensorX = player.x + player.sensorOffsetX;
         const sensorY = player.y + 32 + player.sensorDepth;
@@ -722,6 +760,60 @@
         ctx.restore();
       }
 
+      function drawLaneCargo() {
+        if (level !== 2) return;
+
+        for (const cargo of laneCargo) {
+          const x = getLaneCargoX(cargo);
+          const y = cargo.lane === "A"
+            ? cableY(x) + 48
+            : cableY(x) + 106;
+          const angle = Math.atan(cableSlope(x)) * 0.12;
+
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+
+          ctx.fillStyle = "#26343a";
+          ctx.fillRect(-cargo.width / 2 - 3, -cargo.height / 2 - 4, cargo.width + 6, cargo.height + 8);
+          ctx.fillStyle = cargo.color;
+          ctx.beginPath();
+          ctx.roundRect(
+            -cargo.width / 2,
+            -cargo.height / 2,
+            cargo.width,
+            cargo.height,
+            cargo.type === "container" ? 5 : 3
+          );
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(224, 226, 209, 0.72)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(
+            -cargo.width / 2 + 5,
+            -cargo.height / 2 + 5,
+            cargo.width - 10,
+            cargo.height - 10
+          );
+
+          if (cargo.type === "barrier") {
+            ctx.strokeStyle = "#f0b85b";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-cargo.width / 2 + 5, cargo.height / 2 - 7);
+            ctx.lineTo(cargo.width / 2 - 5, -cargo.height / 2 + 7);
+            ctx.moveTo(-cargo.width / 2 + 5, -cargo.height / 2 + 7);
+            ctx.lineTo(cargo.width / 2 - 5, cargo.height / 2 - 7);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = "#d7c696";
+            ctx.fillRect(-3, -cargo.height / 2 + 6, 6, cargo.height - 12);
+          }
+
+          ctx.restore();
+        }
+      }
+
       function drawServiceGondola() {
         const laneAProgress = conveyorDirection === 1
           ? 430 + (elapsed * 18) % 420
@@ -1136,12 +1228,18 @@
         drawMountains();
         drawCableSystem();
         drawServiceGondola();
+        drawLaneCargo();
         drawHeatSources();
         drawGondola();
         drawForeground();
         drawHud();
         drawTutorial();
         drawVictory();
+
+        if (cargoImpact > 0) {
+          ctx.fillStyle = `rgba(220, 92, 62, ${cargoImpact * 0.42})`;
+          ctx.fillRect(0, 0, world.width, world.height);
+        }
       }
 
       function loop(now) {
