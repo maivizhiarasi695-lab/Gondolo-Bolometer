@@ -97,6 +97,7 @@
       let level2StartedAt = null;
       let level2Duration = 60;
       let level2TimedOut = false;
+      let crosswind = 0;
       const laneCargo = [
         { lane: "A", phase: 0.08, width: 44, height: 28, color: "#6f8f80", type: "container" },
         { lane: "A", phase: 0.58, width: 34, height: 34, color: "#a85f43", type: "barrier" },
@@ -185,6 +186,15 @@
         elapsed += dt;
         lockedSource = null;
         let beamHit = false;
+
+        const windStrength = level === 2 ? 0.42 : 0.14;
+        crosswind = Math.sin(elapsed * 0.38) * windStrength
+          + Math.sin(elapsed * 1.13) * windStrength * 0.28;
+        player.sensorOffsetX = clamp(
+          player.sensorOffsetX + crosswind * dt * 18,
+          -78,
+          78
+        );
 
         cargoImpact = Math.max(0, cargoImpact - dt);
 
@@ -275,19 +285,21 @@
         const beamLength = 190;
         const beams = [];
         if (player.sensorAActive) {
+          const alignmentDriftA = player.aimAngle + crosswind * 0.055;
           beams.push({
             x1: sensorX - 18,
             y1: sensorY,
-            x2: sensorX - 18 + Math.sin(player.aimAngle) * beamLength,
-            y2: sensorY + Math.cos(player.aimAngle) * beamLength
+            x2: sensorX - 18 + Math.sin(alignmentDriftA) * beamLength,
+            y2: sensorY + Math.cos(alignmentDriftA) * beamLength
           });
         }
         if (player.sensorBActive) {
+          const alignmentDriftB = player.aimAngleB + crosswind * 0.055;
           beams.push({
             x1: sensorX + 18,
             y1: sensorY,
-            x2: sensorX + 18 + Math.sin(player.aimAngleB) * beamLength,
-            y2: sensorY + Math.cos(player.aimAngleB) * beamLength
+            x2: sensorX + 18 + Math.sin(alignmentDriftB) * beamLength,
+            y2: sensorY + Math.cos(alignmentDriftB) * beamLength
           });
         }
 
@@ -679,10 +691,11 @@
         const y = cableY(player.x);
         const angle = Math.atan(cableSlope(player.x)) * 0.18;
         player.y = y + 58;
+        const sway = crosswind * 3.2;
 
         ctx.save();
-        ctx.translate(player.x, player.y);
-        ctx.rotate(angle);
+        ctx.translate(player.x + sway, player.y);
+        ctx.rotate(angle + crosswind * 0.018);
 
         ctx.strokeStyle = "#26343a";
         ctx.lineWidth = 5;
@@ -942,7 +955,7 @@
       function drawDualSensorHead(x, angle, label, active) {
         ctx.save();
         ctx.translate(x, 0);
-        ctx.rotate(angle);
+        ctx.rotate(angle + crosswind * 0.055);
 
         ctx.fillStyle = active ? "#1d3944" : "#10171b";
         ctx.beginPath();
@@ -1140,6 +1153,22 @@
           world.width - 218,
           274
         );
+
+        const windLabel = Math.abs(crosswind) < 0.08
+          ? "CALM"
+          : crosswind > 0
+            ? "CROSSWIND ->"
+            : "<- CROSSWIND";
+        ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
+        ctx.beginPath();
+        ctx.roundRect(world.width - 238, 340, 214, 44, 10);
+        ctx.fill();
+        ctx.fillStyle = Math.abs(crosswind) > 0.28 ? "#f4c96f" : "#90a7a8";
+        ctx.font = "700 12px Inter, system-ui, sans-serif";
+        ctx.fillText(windLabel, world.width - 218, 359);
+        ctx.fillStyle = "#dce8e5";
+        ctx.font = "600 11px Inter, system-ui, sans-serif";
+        ctx.fillText(`WIND ${Math.abs(crosswind).toFixed(2)}  ALIGNMENT DRIFT`, world.width - 218, 376);
 
         if (elapsed - conveyorReversedAt < 2.5) {
           ctx.fillStyle = "rgba(128, 67, 38, 0.92)";
