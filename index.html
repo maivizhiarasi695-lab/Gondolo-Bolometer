@@ -433,9 +433,79 @@
         ctx.arc(-18, -34, 4, 0, Math.PI * 2);
         ctx.fill();
 
+        drawOperator();
         ctx.restore();
 
         drawSensor();
+      }
+
+      function drawOperator() {
+        const moving = Math.abs(player.vx) > 18;
+        const walk = moving ? Math.sin(elapsed * 10) : 0;
+        const bodyBob = moving ? Math.abs(walk) * 1.2 : Math.sin(elapsed * 2) * 0.6;
+
+        ctx.save();
+        ctx.translate(0, -25 - bodyBob);
+
+        const armSwing = moving ? walk * 3 : Math.sin(elapsed * 2) * 1.5;
+
+        ctx.strokeStyle = "#17262b";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(-6, 7);
+        ctx.lineTo(-9 + walk * 2, 20);
+        ctx.moveTo(6, 7);
+        ctx.lineTo(9 - walk * 2, 20);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#d7a36d";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-7, -1);
+        ctx.lineTo(-15 - armSwing, 7);
+        ctx.moveTo(7, -1);
+        ctx.lineTo(15 + armSwing, 7);
+        ctx.stroke();
+
+        ctx.fillStyle = "#d64a36";
+        ctx.beginPath();
+        ctx.roundRect(-9, -5, 18, 16, 4);
+        ctx.fill();
+
+        ctx.fillStyle = "#244d55";
+        ctx.fillRect(-7, 7, 14, 3);
+
+        ctx.fillStyle = "#d7a36d";
+        ctx.beginPath();
+        ctx.arc(0, -10, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#dce7df";
+        ctx.beginPath();
+        ctx.arc(0, -12, 8, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-8, -12, 16, 4);
+
+        ctx.fillStyle = "#80c9d1";
+        ctx.beginPath();
+        ctx.roundRect(-6, -12, 12, 5, 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#f5c96a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(7, 1);
+        ctx.lineTo(20 + armSwing, 8);
+        ctx.stroke();
+
+        ctx.fillStyle = "#f5c96a";
+        ctx.beginPath();
+        ctx.arc(21 + armSwing, 8, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
       }
 
       function drawServiceGondola() {
