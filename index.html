@@ -100,6 +100,7 @@
       let crosswind = 0;
       let beamAttempts = 0;
       let successfulBeamHits = 0;
+      let lightningFlash = 0;
       const laneCargo = [
         { lane: "A", phase: 0.08, width: 44, height: 28, color: "#6f8f80", type: "container" },
         { lane: "A", phase: 0.58, width: 34, height: 34, color: "#a85f43", type: "barrier" },
@@ -188,6 +189,7 @@
         elapsed += dt;
         lockedSource = null;
         let beamHit = false;
+        lightningFlash = Math.max(0, lightningFlash - dt * 2.8);
 
         const anySensorActive = player.sensorAActive || player.sensorBActive;
         if (anySensorActive && keys.has("Space")) beamAttempts++;
@@ -386,18 +388,19 @@
 
       function drawSky() {
         const gradient = ctx.createLinearGradient(0, 0, 0, world.height);
-        gradient.addColorStop(0, "#07162b");
-        gradient.addColorStop(0.48, "#163c66");
-        gradient.addColorStop(1, "#d7a36d");
+        gradient.addColorStop(0, "#020817");
+        gradient.addColorStop(0.48, "#14253b");
+        gradient.addColorStop(0.78, "#4c5963");
+        gradient.addColorStop(1, "#9a7a67");
         ctx.fillStyle = gradient;
         ctx.fillRect(0, 0, world.width, world.height);
 
-        ctx.fillStyle = "#f4b963";
+        ctx.fillStyle = "#d7e5e8";
         ctx.beginPath();
         ctx.arc(1080, 155, 42, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "rgba(255, 219, 161, 0.16)";
+        ctx.fillStyle = "rgba(196, 227, 236, 0.12)";
         ctx.beginPath();
         ctx.arc(1080, 155, 72, 0, Math.PI * 2);
         ctx.fill();
@@ -421,6 +424,49 @@
         ctx.bezierCurveTo(520, 325, 330, 400, 0, 360);
         ctx.closePath();
         ctx.fill();
+      }
+
+      function drawStorm() {
+        ctx.save();
+        ctx.strokeStyle = "rgba(191, 211, 218, 0.28)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < 90; i++) {
+          const x = (i * 97 + elapsed * 95) % (world.width + 100) - 50;
+          const y = (i * 53 + elapsed * 190) % world.height;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 8, y + 18);
+        }
+        ctx.stroke();
+
+        const cycle = elapsed % 8.5;
+        if (cycle < 0.18) {
+          lightningFlash = 1;
+          ctx.strokeStyle = "rgba(220, 236, 255, 0.92)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(920, 0);
+          ctx.lineTo(895, 74);
+          ctx.lineTo(930, 118);
+          ctx.lineTo(902, 205);
+          ctx.lineTo(945, 270);
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(220, 236, 255, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(895, 74);
+          ctx.lineTo(850, 105);
+          ctx.moveTo(930, 118);
+          ctx.lineTo(970, 150);
+          ctx.stroke();
+        }
+
+        if (lightningFlash > 0) {
+          ctx.fillStyle = `rgba(214, 228, 238, ${lightningFlash * 0.24})`;
+          ctx.fillRect(0, 0, world.width, world.height);
+        }
+        ctx.restore();
       }
 
       function drawMountainLayer(baseY, peaks, fill, snow) {
@@ -459,9 +505,9 @@
 
       function drawMountains() {
         if (level === 2) {
-          drawMountainLayer(620, 12, "#55717b", false);
-          drawMountainLayer(570, 11, "#3e5964", true);
-          drawMountainLayer(505, 10, "#1d3944", true);
+          drawMountainLayer(620, 12, "#526975", false);
+          drawMountainLayer(570, 11, "#354a58", true);
+          drawMountainLayer(505, 10, "#1a2d3a", true);
         } else {
           drawMountainLayer(590, 9, "#6e7f88", false);
           drawMountainLayer(555, 8, "#4c6571", true);
@@ -554,7 +600,7 @@
         ctx.translate(x, 0);
         if (mirrored) ctx.scale(-1, 1);
 
-        ctx.fillStyle = "#10191f";
+        ctx.fillStyle = "#080d13";
         ctx.beginPath();
         ctx.moveTo(-12, 520);
         ctx.lineTo(-12, 290);
@@ -1342,6 +1388,7 @@
       function render() {
         ctx.clearRect(0, 0, world.width, world.height);
         drawSky();
+        drawStorm();
         drawMountains();
         drawCableSystem();
         drawServiceGondola();
