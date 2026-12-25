@@ -384,6 +384,33 @@
         ctx.stroke();
         ctx.restore();
 
+        if (level === 2) {
+          ctx.save();
+          ctx.strokeStyle = "#17242a";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(0, cableY(0) + 58);
+          for (let x = 0; x <= world.width; x += 8) {
+            ctx.lineTo(x, cableY(x) + 58);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(236, 222, 182, 0.38)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, cableY(0) + 49);
+          for (let x = 0; x <= world.width; x += 8) {
+            ctx.lineTo(x, cableY(x) + 49);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = "#789096";
+          ctx.font = "700 11px Inter, system-ui, sans-serif";
+          ctx.fillText("LANE A  ->", 104, cableY(104) - 24);
+          ctx.fillText("<-  LANE B", world.width - 150, cableY(world.width - 150) + 34);
+        }
+
         drawAmbientCableLights();
         drawTowers();
       }
@@ -690,6 +717,34 @@
         ctx.fill();
 
         ctx.restore();
+
+        if (level === 2) {
+          const reverseX = 850 - (elapsed * 16) % 520;
+          const reverseY = cableY(reverseX) + 58;
+          const reverseAngle = Math.atan(cableSlope(reverseX)) * 0.12;
+
+          ctx.save();
+          ctx.translate(reverseX, reverseY);
+          ctx.rotate(reverseAngle);
+          ctx.strokeStyle = "#26343a";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(-18, -25);
+          ctx.lineTo(-9, -58);
+          ctx.moveTo(18, -25);
+          ctx.lineTo(9, -58);
+          ctx.stroke();
+
+          ctx.fillStyle = "#bd8d55";
+          ctx.beginPath();
+          ctx.roundRect(-30, -28, 60, 38, 6);
+          ctx.fill();
+          ctx.fillStyle = "#d7c0a1";
+          ctx.fillRect(-23, -21, 46, 14);
+          ctx.fillStyle = "#26343a";
+          ctx.fillRect(-19, -18, 38, 8);
+          ctx.restore();
+        }
       }
 
       function drawForeground() {
