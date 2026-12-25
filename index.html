@@ -81,6 +81,8 @@
       let victory = false;
       let victoryAt = 0;
       let audioContext = null;
+      let transitionToLevel2 = false;
+      let level = 1;
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -99,10 +101,20 @@
       }
 
       function cableY(x) {
+        if (level === 2) {
+          return 220 - 32 * Math.sin((x / world.width) * Math.PI * 2.5)
+            - 18 * Math.sin((x / world.width) * Math.PI * 5);
+        }
         return 235 - 42 * Math.sin((x / world.width) * Math.PI * 1.25);
       }
 
       function cableSlope(x) {
+        if (level === 2) {
+          return -32 * (Math.PI * 2.5 / world.width) *
+            Math.cos((x / world.width) * Math.PI * 2.5)
+            - 18 * (Math.PI * 5 / world.width) *
+            Math.cos((x / world.width) * Math.PI * 5);
+        }
         return -42 * (Math.PI * 1.25 / world.width) *
           Math.cos((x / world.width) * Math.PI * 1.25);
       }
@@ -239,6 +251,16 @@
           playTone(523, 0.18, "triangle", 0.09);
           window.setTimeout(() => playTone(659, 0.18, "triangle", 0.09), 180);
           window.setTimeout(() => playTone(784, 0.32, "triangle", 0.09), 360);
+          window.setTimeout(() => { transitionToLevel2 = true; }, 3200);
+        }
+        if (transitionToLevel2 && elapsed - victoryAt > 5.2) {
+          level = 2;
+          victory = false;
+          transitionToLevel2 = false;
+          tutorialVisible = true;
+          heatSources.forEach((source) => { source.discovered = false; });
+          previousFound = 0;
+          sensorEnergy = 100;
         }
       }
 
@@ -316,9 +338,15 @@
       }
 
       function drawMountains() {
-        drawMountainLayer(590, 9, "#6e7f88", false);
-        drawMountainLayer(555, 8, "#4c6571", true);
-        drawMountainLayer(510, 7, "#263f49", false);
+        if (level === 2) {
+          drawMountainLayer(620, 12, "#55717b", false);
+          drawMountainLayer(570, 11, "#3e5964", true);
+          drawMountainLayer(505, 10, "#1d3944", true);
+        } else {
+          drawMountainLayer(590, 9, "#6e7f88", false);
+          drawMountainLayer(555, 8, "#4c6571", true);
+          drawMountainLayer(510, 7, "#263f49", false);
+        }
 
         ctx.fillStyle = "#a58e74";
         ctx.fillRect(0, 650, world.width, 70);
@@ -504,6 +532,12 @@
         drawTower(1060);
         drawSheaveStation(210, 1);
         drawSheaveStation(1060, -1);
+        if (level === 2) {
+          drawTower(630);
+          drawSheaveStation(630, 1);
+          drawTower(850);
+          drawSheaveStation(850, -1);
+        }
       }
 
       function drawGondola() {
@@ -872,7 +906,7 @@
         ctx.textAlign = "center";
         ctx.fillStyle = "#f4c96f";
         ctx.font = "800 28px Inter, system-ui, sans-serif";
-        ctx.fillText("LEVEL 1  /  CABLE SURVEY", world.width / 2, world.height / 2 - 92);
+        ctx.fillText(`LEVEL ${level}  /  CABLE SURVEY`, world.width / 2, world.height / 2 - 92);
 
         ctx.fillStyle = "#eef4f1";
         ctx.font = "700 17px Inter, system-ui, sans-serif";
@@ -926,6 +960,18 @@
         ctx.font = "700 18px Inter, system-ui, sans-serif";
         ctx.fillText(`${heatSources.length} HEAT TARGETS DETECTED`, world.width / 2, world.height / 2 + 20);
         ctx.fillText(`FINAL SCORE  ${String(score).padStart(6, "0")}`, world.width / 2, world.height / 2 + 55);
+
+        if (age > 1.25) {
+          ctx.fillStyle = "#ffdda0";
+          ctx.font = "700 16px Inter, system-ui, sans-serif";
+          ctx.fillText("PREPARING LEVEL 2...", world.width / 2, world.height / 2 + 102);
+
+          ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+          ctx.fillRect(world.width / 2 - 150, world.height / 2 + 122, 300, 7);
+          ctx.fillStyle = "#f4c96f";
+          const progress = clamp((age - 1.25) / 3.95, 0, 1);
+          ctx.fillRect(world.width / 2 - 150, world.height / 2 + 122, 300 * progress, 7);
+        }
 
         ctx.restore();
       }
