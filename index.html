@@ -50,7 +50,8 @@
         height: 44,
         speed: 280,
         cableIndex: 0,
-        sensorDepth: 90
+        sensorDepth: 90,
+        sensorOffsetX: 0
       };
 
       const stars = Array.from({ length: 110 }, (_, i) => ({
@@ -104,7 +105,17 @@
 
         if (pointer.active) {
           const dx = pointer.x - player.x;
-          ax = Math.abs(dx) > 12 ? Math.sign(dx) : 0;
+          const dy = pointer.y - (player.y + 32);
+          player.sensorOffsetX += clamp(
+            dx * dt * 2.5,
+            -player.speed * dt,
+            player.speed * dt
+          );
+          player.sensorDepth += clamp(
+            dy * dt * 1.2,
+            -player.speed * dt,
+            player.speed * dt
+          );
         }
 
         const length = Math.hypot(ax, ay);
@@ -118,8 +129,11 @@
         player.vx += (targetVx - player.vx) * Math.min(1, dt * 9);
         player.vy += (targetVy - player.vy) * Math.min(1, dt * 9);
 
-        player.x += player.vx * dt;
-        player.x = clamp(player.x, 60, world.width - 60);
+        player.sensorOffsetX = clamp(
+          player.sensorOffsetX + ax * player.speed * dt,
+          -78,
+          78
+        );
         player.sensorDepth = clamp(
           player.sensorDepth - ay * player.speed * dt * 0.42,
           45,
@@ -573,7 +587,7 @@
 
       function drawSensor() {
         ctx.save();
-        ctx.translate(player.x, player.y + 32);
+        ctx.translate(player.x + player.sensorOffsetX, player.y + 32);
 
         ctx.strokeStyle = "#dce7e8";
         ctx.lineWidth = 3;
@@ -619,7 +633,7 @@
         ctx.fill();
         ctx.fillStyle = "#d7e2df";
         ctx.font = "600 14px Inter, system-ui, sans-serif";
-        ctx.fillText("WASD / ARROWS TO MOVE", world.width - 218, 57);
+        ctx.fillText("WASD / ARROWS TO AIM", world.width - 218, 57);
 
         ctx.restore();
       }
