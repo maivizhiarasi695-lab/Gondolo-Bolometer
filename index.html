@@ -102,7 +102,9 @@
       let transitionToLevel2 = false;
       let level = 1;
       let conveyorDirection = 1;
+      const laneDirections = { A: 1, B: -1, C: 1 };
       let conveyorReversedAt = 0;
+      let conveyorReversedLanes = [];
       let cargoImpact = 0;
       let level2StartedAt = null;
       let level2Duration = 60;
@@ -117,7 +119,9 @@
         { lane: "A", phase: 0.08, width: 44, height: 28, color: "#6f8f80", type: "container" },
         { lane: "A", phase: 0.58, width: 34, height: 34, color: "#a85f43", type: "barrier" },
         { lane: "B", phase: 0.28, width: 46, height: 30, color: "#687d93", type: "container" },
-        { lane: "B", phase: 0.78, width: 38, height: 32, color: "#b58a46", type: "barrier" }
+        { lane: "B", phase: 0.78, width: 38, height: 32, color: "#b58a46", type: "barrier" },
+        { lane: "C", phase: 0.18, width: 48, height: 30, color: "#8d7296", type: "container" },
+        { lane: "C", phase: 0.68, width: 36, height: 34, color: "#b56f52", type: "barrier" }
       ];
 
       function resize() {
@@ -203,14 +207,12 @@
       }
 
       function getLaneCargoX(item) {
-        if (item.lane === "A") {
-          return conveyorDirection === 1
-            ? (item.phase * world.width + elapsed * 28) % world.width
-            : world.width - ((item.phase * world.width + elapsed * 28) % world.width);
-        }
-        return conveyorDirection === 1
-          ? world.width - ((item.phase * world.width + elapsed * 22) % world.width)
-          : (item.phase * world.width + elapsed * 22) % world.width;
+        const direction = laneDirections[item.lane];
+        const speed = item.lane === "A" ? 28 : item.lane === "B" ? 22 : 25;
+        const forwardX = (item.phase * world.width + elapsed * speed) % world.width;
+        return direction === 1
+          ? forwardX
+          : world.width - forwardX;
       }
 
       function update(dt) {
@@ -306,7 +308,9 @@
             const cargoX = getLaneCargoX(cargo);
             const cargoY = cargo.lane === "A"
               ? cableY(cargoX) + 48
-              : cableY(cargoX) + 106;
+              : cargo.lane === "B"
+                ? cableY(cargoX) + 106
+                : cableY(cargoX) + 164;
             const distance = Math.hypot(
               player.x - cargoX,
               player.y - cargoY
@@ -618,20 +622,43 @@
             ctx.lineTo(x, cableY(x) + 49);
           }
           ctx.stroke();
+
+          ctx.strokeStyle = "#17242a";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(0, cableY(0) + 116);
+          for (let x = 0; x <= world.width; x += 8) {
+            ctx.lineTo(x, cableY(x) + 116);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(236, 222, 182, 0.38)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, cableY(0) + 107);
+          for (let x = 0; x <= world.width; x += 8) {
+            ctx.lineTo(x, cableY(x) + 107);
+          }
+          ctx.stroke();
           ctx.restore();
 
           ctx.fillStyle = "#789096";
           ctx.font = "700 11px Inter, system-ui, sans-serif";
-          ctx.fillStyle = conveyorDirection === 1 ? "#789096" : "#d19b67";
+          ctx.fillStyle = "#789096";
           ctx.fillText(
-            conveyorDirection === 1 ? "LANE A  ->" : "<-  LANE A",
+            laneDirections.A === 1 ? "LANE A  ->" : "<-  LANE A",
             104,
             cableY(104) - 24
           );
           ctx.fillText(
-            conveyorDirection === 1 ? "<-  LANE B" : "LANE B  ->",
+            laneDirections.B === 1 ? "LANE B  ->" : "<-  LANE B",
             world.width - 150,
             cableY(world.width - 150) + 34
+          );
+          ctx.fillText(
+            laneDirections.C === 1 ? "LANE C  ->" : "<-  LANE C",
+            104,
+            cableY(104) + 140
           );
         }
 
@@ -962,7 +989,9 @@
           const x = getLaneCargoX(cargo);
           const y = cargo.lane === "A"
             ? cableY(x) + 48
-            : cableY(x) + 106;
+            : cargo.lane === "B"
+              ? cableY(x) + 106
+              : cableY(x) + 164;
           const angle = Math.atan(cableSlope(x)) * 0.12;
 
           ctx.save();
@@ -1010,7 +1039,7 @@
       }
 
       function drawServiceGondola() {
-        const laneAProgress = conveyorDirection === 1
+        const laneAProgress = laneDirections.A === 1
           ? 430 + (elapsed * 18) % 420
           : 850 - (elapsed * 18) % 420;
         const pathX = laneAProgress;
@@ -1050,7 +1079,7 @@
         ctx.restore();
 
         if (level === 2) {
-          const reverseX = conveyorDirection === 1
+          const reverseX = laneDirections.C === 1
             ? 850 - (elapsed * 16) % 520
             : 330 + (elapsed * 16) % 520;
           const reverseY = cableY(reverseX) + 58;
@@ -1371,10 +1400,14 @@
           ctx.fill();
           ctx.fillStyle = "#ffe09a";
           ctx.font = "700 12px Inter, system-ui, sans-serif";
-          ctx.fillText("BELTS REVERSED", world.width - 218, 314);
+          ctx.fillText(
+            `LANES ${conveyorReversedLanes.join(" + ")} REVERSED`,
+            world.width - 218,
+            314
+          );
           ctx.fillStyle = "#ffffff";
           ctx.fillText(
-            conveyorDirection === 1 ? "DIRECTION: CLOCKWISE" : "DIRECTION: COUNTER",
+            `A ${laneDirections.A}  B ${laneDirections.B}  C ${laneDirections.C}`,
             world.width - 218,
             332
           );
@@ -1618,7 +1651,16 @@
             0.06
           );
           if (totalActivations > 0 && totalActivations % 3 === 0) {
-            conveyorDirection *= -1;
+            const adjacentPair = player.activeSensor === "A"
+              ? ["A", "B"]
+              : player.activeSensor === "B"
+                ? ["B", "C"]
+                : ["C", "A"];
+            for (const lane of adjacentPair) {
+              laneDirections[lane] *= -1;
+            }
+            conveyorReversedLanes = adjacentPair;
+            conveyorDirection = laneDirections.A;
             conveyorReversedAt = elapsed;
           }
         }
