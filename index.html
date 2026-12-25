@@ -52,7 +52,11 @@
         cableIndex: 0,
         sensorDepth: 90,
         sensorOffsetX: 0,
-        aimAngle: 0
+        aimAngle: 0,
+        aimAngleB: 0,
+        activeSensor: "A",
+        sensorAActive: true,
+        sensorBActive: true
       };
 
       const heatSources = [
@@ -170,18 +174,23 @@
         if (keys.has("ArrowUp") || keys.has("KeyW")) ay -= 1;
         if (keys.has("ArrowDown") || keys.has("KeyS")) ay += 1;
 
-        if (keys.has("KeyQ")) player.aimAngle -= 1.25 * dt;
-        if (keys.has("KeyE")) player.aimAngle += 1.25 * dt;
+        if (keys.has("KeyQ")) {
+          if (player.activeSensor === "A") player.aimAngle -= 1.25 * dt;
+          else player.aimAngleB -= 1.25 * dt;
+        }
+        if (keys.has("KeyE")) {
+          if (player.activeSensor === "A") player.aimAngle += 1.25 * dt;
+          else player.aimAngleB += 1.25 * dt;
+        }
         player.aimAngle = clamp(player.aimAngle, -1.25, 1.25);
+        player.aimAngleB = clamp(player.aimAngleB, -1.25, 1.25);
 
         if (pointer.active) {
           const dx = pointer.x - player.x;
           const dy = pointer.y - (player.y + 32);
-          player.aimAngle = clamp(
-            Math.atan2(dx, dy),
-            -1.25,
-            1.25
-          );
+          const aim = clamp(Math.atan2(dx, dy), -1.25, 1.25);
+          if (player.activeSensor === "A") player.aimAngle = aim;
+          else player.aimAngleB = aim;
           player.sensorOffsetX += clamp(
             dx * dt * 2.5,
             -player.speed * dt,
@@ -219,23 +228,40 @@
         const sensorX = player.x + player.sensorOffsetX;
         const sensorY = player.y + 32 + player.sensorDepth;
         const beamLength = 190;
-        const beamEndX = sensorX + Math.sin(player.aimAngle) * beamLength;
-        const beamEndY = sensorY + Math.cos(player.aimAngle) * beamLength;
+        const beams = [];
+        if (player.sensorAActive) {
+          beams.push({
+            x1: sensorX - 18,
+            y1: sensorY,
+            x2: sensorX - 18 + Math.sin(player.aimAngle) * beamLength,
+            y2: sensorY + Math.cos(player.aimAngle) * beamLength
+          });
+        }
+        if (player.sensorBActive) {
+          beams.push({
+            x1: sensorX + 18,
+            y1: sensorY,
+            x2: sensorX + 18 + Math.sin(player.aimAngleB) * beamLength,
+            y2: sensorY + Math.cos(player.aimAngleB) * beamLength
+          });
+        }
 
         for (const source of heatSources) {
           const sourceY = source.type === "sheave" ? cableY(source.x) : source.y;
-          const distance = pointToSegmentDistance(
-            source.x,
-            sourceY,
-            sensorX,
-            sensorY,
-            beamEndX,
-            beamEndY
-          );
-          if (distance < source.radius * 0.62) {
-            source.discovered = true;
-            lockedSource = source;
-            beamHit = true;
+          for (const beam of beams) {
+            const distance = pointToSegmentDistance(
+              source.x,
+              sourceY,
+              beam.x1,
+              beam.y1,
+              beam.x2,
+              beam.y2
+            );
+            if (distance < source.radius * 0.62) {
+              source.discovered = true;
+              lockedSource = source;
+              beamHit = true;
+            }
           }
         }
 
@@ -774,6 +800,49 @@
         }
       }
 
+      function drawDualSensorHead(x, angle, label, active) {
+        ctx.save();
+        ctx.translate(x, 0);
+        ctx.rotate(angle);
+
+        ctx.fillStyle = active ? "#1d3944" : "#10171b";
+        ctx.beginPath();
+        ctx.moveTo(-13, -4);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(13, -4);
+        ctx.closePath();
+        ctx.fill();
+
+        if (!active) {
+          ctx.fillStyle = "#65747a";
+          ctx.beginPath();
+          ctx.arc(0, 5, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+
+        const beamLength = 190;
+        const beamGradient = ctx.createLinearGradient(0, 14, 0, 14 + beamLength);
+        beamGradient.addColorStop(0, label === "A" ? "rgba(255, 219, 111, 0.42)" : "rgba(117, 220, 214, 0.42)");
+        beamGradient.addColorStop(1, "rgba(255, 127, 55, 0)");
+        ctx.fillStyle = beamGradient;
+        ctx.beginPath();
+        ctx.moveTo(-7, 14);
+        ctx.lineTo(7, 14);
+        ctx.lineTo(24, 14 + beamLength);
+        ctx.lineTo(-24, 14 + beamLength);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = label === "A" ? "rgba(248, 199, 91, 0.82)" : "rgba(117, 220, 214, 0.82)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 14, 18 + Math.sin(elapsed * 3) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function drawSensor() {
         ctx.save();
         ctx.translate(player.x + player.sensorOffsetX, player.y + 32);
@@ -786,34 +855,8 @@
         ctx.stroke();
 
         ctx.translate(0, player.sensorDepth);
-        ctx.rotate(player.aimAngle);
-
-        ctx.fillStyle = "#1d3944";
-        ctx.beginPath();
-        ctx.moveTo(-13, -4);
-        ctx.lineTo(0, 14);
-        ctx.lineTo(13, -4);
-        ctx.closePath();
-        ctx.fill();
-
-        const beamLength = 190;
-        const beamGradient = ctx.createLinearGradient(0, 14, 0, 14 + beamLength);
-        beamGradient.addColorStop(0, "rgba(255, 219, 111, 0.42)");
-        beamGradient.addColorStop(1, "rgba(255, 127, 55, 0)");
-        ctx.fillStyle = beamGradient;
-        ctx.beginPath();
-        ctx.moveTo(-7, 14);
-        ctx.lineTo(7, 14);
-        ctx.lineTo(24, 14 + beamLength);
-        ctx.lineTo(-24, 14 + beamLength);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = "rgba(248, 199, 91, 0.82)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 14, 18 + Math.sin(elapsed * 3) * 2, 0, Math.PI * 2);
-        ctx.stroke();
+        drawDualSensorHead(-18, player.aimAngle, "A", player.sensorAActive);
+        drawDualSensorHead(18, player.aimAngleB, "B", player.sensorBActive);
 
         if (beamHitFrames > 0) {
           ctx.fillStyle = "#fff2b0";
@@ -905,6 +948,8 @@
         ctx.font = "600 14px Inter, system-ui, sans-serif";
         ctx.fillText("WASD / ARROWS TO AIM", world.width - 218, 57);
         ctx.fillText("Q / E TO ROTATE", world.width - 218, 70);
+        ctx.fillStyle = player.activeSensor === "A" ? "#f4c96f" : "#75d5d1";
+        ctx.fillText(`SENSOR ${player.activeSensor}  |  1 / 2 SELECT  |  X ACTIVATE`, world.width - 218, 82);
 
         const found = heatSources.filter((source) => source.discovered).length;
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
@@ -971,8 +1016,9 @@
         ctx.fillStyle = "#b8c8c7";
         ctx.font = "600 15px Inter, system-ui, sans-serif";
         ctx.fillText("WASD / Arrow Keys  -  Move and aim", world.width / 2, world.height / 2 - 5);
-        ctx.fillText("Q / E  -  Rotate the sensor beam", world.width / 2, world.height / 2 + 25);
-        ctx.fillText("Hold the beam on a target to detect it.", world.width / 2, world.height / 2 + 55);
+        ctx.fillText("1 / 2  -  Select sensor A or B", world.width / 2, world.height / 2 + 25);
+        ctx.fillText("Q / E  -  Rotate selected beam", world.width / 2, world.height / 2 + 55);
+        ctx.fillText("X  -  Activate or deactivate selected sensor", world.width / 2, world.height / 2 + 85);
 
         ctx.fillStyle = "#d89b4d";
         ctx.beginPath();
@@ -1063,12 +1109,25 @@
 
       window.addEventListener("resize", resize);
       window.addEventListener("keydown", (event) => {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Space"].includes(event.code)) {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Digit1", "Digit2", "KeyX", "Space"].includes(event.code)) {
           event.preventDefault();
         }
         if (tutorialVisible && ["Enter", "Space"].includes(event.code)) {
           tutorialVisible = false;
           playTone(440, 0.12, "triangle", 0.06);
+        }
+        if (event.code === "Digit1") {
+          player.activeSensor = "A";
+          playTone(440, 0.08, "sine", 0.04);
+        }
+        if (event.code === "Digit2") {
+          player.activeSensor = "B";
+          playTone(520, 0.08, "sine", 0.04);
+        }
+        if (event.code === "KeyX") {
+          if (player.activeSensor === "A") player.sensorAActive = !player.sensorAActive;
+          else player.sensorBActive = !player.sensorBActive;
+          playTone(player.activeSensor === "A" ? (player.sensorAActive ? 520 : 180) : (player.sensorBActive ? 620 : 180), 0.12, "triangle", 0.05);
         }
         keys.add(event.code);
       });
