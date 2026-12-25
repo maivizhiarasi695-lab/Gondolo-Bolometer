@@ -205,17 +205,25 @@
         drawMountainLayer(555, 8, "#4c6571", true);
         drawMountainLayer(510, 7, "#263f49", false);
 
-        ctx.fillStyle = "#d7c2a6";
+        ctx.fillStyle = "#a58e74";
         ctx.fillRect(0, 650, world.width, 70);
+
+        const snowMist = ctx.createLinearGradient(0, 540, 0, 650);
+        snowMist.addColorStop(0, "rgba(206, 220, 222, 0)");
+        snowMist.addColorStop(0.65, "rgba(206, 220, 222, 0.12)");
+        snowMist.addColorStop(1, "rgba(206, 220, 222, 0)");
+        ctx.fillStyle = snowMist;
+        ctx.fillRect(0, 540, world.width, 110);
 
         ctx.fillStyle = "#4a3428";
         ctx.fillRect(0, 690, world.width, 30);
       }
 
       function drawCableSystem() {
+        drawTerminalChambers();
         ctx.save();
-        ctx.strokeStyle = "#26333a";
-        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#1b252b";
+        ctx.lineWidth = 7;
         ctx.beginPath();
         ctx.moveTo(0, cableY(0));
         for (let x = 0; x <= world.width; x += 8) {
@@ -223,8 +231,8 @@
         }
         ctx.stroke();
 
-        ctx.strokeStyle = "rgba(220, 229, 231, 0.42)";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(236, 222, 182, 0.48)";
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(0, cableY(0) - 9);
         for (let x = 0; x <= world.width; x += 8) {
@@ -233,7 +241,122 @@
         ctx.stroke();
         ctx.restore();
 
+        drawAmbientCableLights();
         drawTowers();
+      }
+
+      function drawTerminalChambers() {
+        drawTerminalChamber(0, false);
+        drawTerminalChamber(world.width - 210, true);
+      }
+
+      function drawTerminalChamber(x, mirrored) {
+        ctx.save();
+        ctx.translate(x, 0);
+        if (mirrored) ctx.scale(-1, 1);
+
+        ctx.fillStyle = "#10191f";
+        ctx.beginPath();
+        ctx.moveTo(-12, 520);
+        ctx.lineTo(-12, 290);
+        ctx.lineTo(18, 270);
+        ctx.lineTo(166, 270);
+        ctx.lineTo(210, 310);
+        ctx.lineTo(210, 520);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#1a2a31";
+        ctx.fillRect(24, 292, 142, 228);
+        ctx.fillStyle = "#090e12";
+        ctx.fillRect(54, 326, 84, 194);
+
+        ctx.strokeStyle = "#526167";
+        ctx.lineWidth = 5;
+        ctx.strokeRect(24, 292, 142, 228);
+        ctx.strokeStyle = "#22343c";
+        ctx.lineWidth = 3;
+        for (let yy = 330; yy < 510; yy += 42) {
+          ctx.beginPath();
+          ctx.moveTo(24, yy);
+          ctx.lineTo(166, yy);
+          ctx.stroke();
+        }
+
+        const glow = ctx.createRadialGradient(96, 404, 4, 96, 404, 90);
+        glow.addColorStop(0, "rgba(255, 188, 91, 0.38)");
+        glow.addColorStop(1, "rgba(255, 188, 91, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(20, 320, 152, 168);
+
+        ctx.fillStyle = "#d9a85d";
+        ctx.beginPath();
+        ctx.arc(96, 404, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 210, 134, 0.55)";
+        ctx.beginPath();
+        ctx.arc(96, 404, 18 + Math.sin(elapsed * 2.4) * 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0c1317";
+        ctx.fillRect(12, 516, 198, 134);
+
+        ctx.restore();
+      }
+
+      function drawAmbientCableLights() {
+        for (let i = 0; i < 5; i++) {
+          const x = 315 + i * 175;
+          const y = cableY(x);
+          ctx.save();
+          ctx.translate(x, y - 15);
+          ctx.fillStyle = "rgba(255, 196, 98, 0.16)";
+          ctx.beginPath();
+          ctx.arc(0, 0, 12 + Math.sin(elapsed * 2 + i) * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#f4c36a";
+          ctx.beginPath();
+          ctx.arc(0, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawSheaveStation(x, side) {
+        const y = cableY(x);
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.fillStyle = "#19272d";
+        ctx.fillRect(-4, 0, 8, 70);
+
+        ctx.strokeStyle = "#718087";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#0b1216";
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#c7a96a";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+          const angle = i * Math.PI / 4 + elapsed * 0.18 * side;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(angle) * 16, Math.sin(angle) * 16);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#b18b4c";
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
       }
 
       function drawTower(x) {
@@ -267,6 +390,8 @@
       function drawTowers() {
         drawTower(210);
         drawTower(1060);
+        drawSheaveStation(210, 1);
+        drawSheaveStation(1060, -1);
       }
 
       function drawGondola() {
@@ -311,6 +436,69 @@
         ctx.restore();
 
         drawSensor();
+      }
+
+      function drawServiceGondola() {
+        const pathX = 430 + (elapsed * 18) % 420;
+        const y = cableY(pathX);
+        const angle = Math.atan(cableSlope(pathX)) * 0.12;
+
+        ctx.save();
+        ctx.translate(pathX, y + 48);
+        ctx.rotate(angle);
+
+        ctx.strokeStyle = "#26343a";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-18, -25);
+        ctx.lineTo(-9, -58);
+        ctx.moveTo(18, -25);
+        ctx.lineTo(9, -58);
+        ctx.stroke();
+
+        ctx.fillStyle = "#6e8e8f";
+        ctx.beginPath();
+        ctx.roundRect(-30, -28, 60, 38, 6);
+        ctx.fill();
+
+        ctx.fillStyle = "#b9d1cb";
+        ctx.fillRect(-23, -21, 46, 14);
+
+        ctx.fillStyle = "#1b3034";
+        ctx.fillRect(-19, -18, 38, 8);
+
+        ctx.fillStyle = "#d7ad64";
+        ctx.beginPath();
+        ctx.arc(-18, -31, 3.5, 0, Math.PI * 2);
+        ctx.arc(18, -31, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawForeground() {
+        ctx.fillStyle = "rgba(5, 10, 13, 0.38)";
+        ctx.fillRect(0, 650, world.width, 70);
+
+        ctx.fillStyle = "#3a2a23";
+        ctx.beginPath();
+        ctx.moveTo(0, 720);
+        ctx.lineTo(0, 690);
+        ctx.bezierCurveTo(170, 664, 260, 704, 410, 682);
+        ctx.bezierCurveTo(610, 656, 780, 702, 980, 674);
+        ctx.bezierCurveTo(1120, 656, 1210, 676, 1280, 662);
+        ctx.lineTo(1280, 720);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(214, 180, 126, 0.12)";
+        ctx.lineWidth = 2;
+        for (let x = 40; x < world.width; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 720);
+          ctx.lineTo(x + 18, 684);
+          ctx.stroke();
+        }
       }
 
       function drawSensor() {
@@ -371,7 +559,9 @@
         drawSky();
         drawMountains();
         drawCableSystem();
+        drawServiceGondola();
         drawGondola();
+        drawForeground();
         drawHud();
       }
 
