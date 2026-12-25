@@ -123,6 +123,10 @@
         { lane: "C", phase: 0.18, width: 48, height: 30, color: "#8d7296", type: "container" },
         { lane: "C", phase: 0.68, width: 36, height: 34, color: "#b56f52", type: "barrier" }
       ];
+      const platformObstacles = [
+        { lane: "B", phase: 0.42, width: 82, height: 16, speed: 19 },
+        { lane: "C", phase: 0.82, width: 76, height: 16, speed: 21 }
+      ];
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -215,6 +219,64 @@
           : world.width - forwardX;
       }
 
+      function getPlatformObstacleX(item) {
+        const direction = laneDirections[item.lane];
+        const forwardX = (item.phase * world.width + elapsed * item.speed) % world.width;
+        return direction === 1 ? forwardX : world.width - forwardX;
+      }
+
+      function getLaneCargoY(lane, x) {
+        return lane === "A"
+          ? cableY(x) + 48
+          : lane === "B"
+            ? cableY(x) + 106
+            : cableY(x) + 164;
+      }
+
+      function getRotatedRectCorners(cx, cy, width, height, angle) {
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const hx = width / 2;
+        const hy = height / 2;
+        return [
+          [-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]
+        ].map(([x, y]) => ({
+          x: cx + x * cos - y * sin,
+          y: cy + x * sin + y * cos
+        }));
+      }
+
+      function polygonsCollide(a, b) {
+        for (const polygon of [a, b]) {
+          for (let i = 0; i < polygon.length; i++) {
+            const p1 = polygon[i];
+            const p2 = polygon[(i + 1) % polygon.length];
+            const axisX = -(p2.y - p1.y);
+            const axisY = p2.x - p1.x;
+            const length = Math.hypot(axisX, axisY);
+            if (length === 0) continue;
+            const ax = axisX / length;
+            const ay = axisY / length;
+            let aMin = Infinity;
+            let aMax = -Infinity;
+            let bMin = Infinity;
+            let bMax = -Infinity;
+            for (const point of a) {
+              const projection = point.x * ax + point.y * ay;
+              aMin = Math.min(aMin, projection);
+              aMax = Math.max(aMax, projection);
+            }
+            for (const point of b) {
+              const projection = point.x * ax + point.y * ay;
+              bMin = Math.min(bMin, projection);
+              bMax = Math.max(bMax, projection);
+            }
+            if (aMax < bMin || bMax < aMin) return false;
+          }
+        }
+        return true;
+      }
+
       function update(dt) {
         elapsed += dt;
         lockedSource = null;
@@ -304,21 +366,86 @@
         );
 
         if (level === 2) {
+          const playerAngle = Math.atan(cableSlope(player.x)) * 0.18
+            + crosswind * 0.018;
+          const playerX = player.x + crosswind * 3.2;
+          const playerY = cableY(player.x) + 58;
+          const playerSprite = getRotatedRectCorners(
+            playerX,
+            playerY - 10,
+            player.width,
+            player.height,
+            playerAngle
+          );
+
           for (const cargo of laneCargo) {
             const cargoX = getLaneCargoX(cargo);
-            const cargoY = cargo.lane === "A"
-              ? cableY(cargoX) + 48
-              : cargo.lane === "B"
-                ? cableY(cargoX) + 106
-                : cableY(cargoX) + 164;
-            const distance = Math.hypot(
-              player.x - cargoX,
-              player.y - cargoY
+            const cargoY = getLaneCargoY(cargo.lane, cargoX);
+            const cargoAngle = Math.atan(cableSlope(cargoX)) * 0.12;
+            const cargoSprite = getRotatedRectCorners(
+              cargoX,
+              cargoY,
+              cargo.width + 6,
+              cargo.height + 8,
+              cargoAngle
             );
-            if (distance < 48) {
+            if (polygonsCollide(playerSprite, cargoSprite)) {
               cargoImpact = 0.35;
               sensorEnergy = clamp(sensorEnergy - dt * 18, 0, 100);
               player.vx *= 0.82;
+            }
+          }
+
+          for (const platform of platformObstacles) {
+            const platformX = getPlatformObstacleX(platform);
+            const platformY = getLaneCargoY(platform.lane, platformX);
+            const platformAngle = Math.atan(cableSlope(platformX)) * 0.12;
+            const platformSprite = getRotatedRectCorners(
+              platformX,
+              platformY,
+              platform.width,
+              platform.height,
+              platformAngle
+            );
+            if (polygonsCollide(playerSprite, platformSprite)) {
+              cargoImpact = 0.35;
+              sensorEnergy = clamp(sensorEnergy - dt * 22, 0, 100);
+              player.vx *= 0.74;
+            }
+          }
+
+          const laneAProgress = laneDirections.A === 1
+            ? 430 + (elapsed * 18) % 420
+            : 850 - (elapsed * 18) % 420;
+          const serviceSprites = [
+            {
+              x: laneAProgress,
+              y: cableY(laneAProgress) + 48,
+              angle: Math.atan(cableSlope(laneAProgress)) * 0.12
+            },
+            {
+              x: laneDirections.C === 1
+                ? 850 - (elapsed * 16) % 520
+                : 330 + (elapsed * 16) % 520,
+              y: 0,
+              angle: 0
+            }
+          ];
+          serviceSprites[1].y = cableY(serviceSprites[1].x) + 58;
+          serviceSprites[1].angle = Math.atan(cableSlope(serviceSprites[1].x)) * 0.12;
+
+          for (const service of serviceSprites) {
+            const serviceSprite = getRotatedRectCorners(
+              service.x,
+              service.y - 10,
+              60,
+              38,
+              service.angle
+            );
+            if (polygonsCollide(playerSprite, serviceSprite)) {
+              cargoImpact = 0.35;
+              sensorEnergy = clamp(sensorEnergy - dt * 20, 0, 100);
+              player.vx *= 0.78;
             }
           }
         }
@@ -1034,6 +1161,57 @@
             ctx.fillRect(-3, -cargo.height / 2 + 6, 6, cargo.height - 12);
           }
 
+          ctx.save();
+          ctx.translate(0, -cargo.height / 2 - 8);
+          ctx.rotate(elapsed * 3.8);
+          ctx.strokeStyle = "#ffb45c";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-9, 0);
+          ctx.lineTo(9, 0);
+          ctx.stroke();
+          ctx.fillStyle = Math.sin(elapsed * 7 + cargo.phase * 10) > 0
+            ? "#ff755c"
+            : "#ffd166";
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.restore();
+        }
+
+        for (const platform of platformObstacles) {
+          const x = getPlatformObstacleX(platform);
+          const y = getLaneCargoY(platform.lane, x);
+          const angle = Math.atan(cableSlope(x)) * 0.12;
+
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+          ctx.fillStyle = "#26343a";
+          ctx.fillRect(-platform.width / 2 - 4, -platform.height / 2 - 4, platform.width + 8, platform.height + 8);
+          ctx.fillStyle = "#b69a61";
+          ctx.fillRect(-platform.width / 2, -platform.height / 2, platform.width, platform.height);
+
+          ctx.strokeStyle = "#1c2529";
+          ctx.lineWidth = 3;
+          for (let stripe = -platform.width / 2 + 8; stripe < platform.width / 2; stripe += 16) {
+            ctx.beginPath();
+            ctx.moveTo(stripe, -platform.height / 2);
+            ctx.lineTo(stripe + 8, platform.height / 2);
+            ctx.stroke();
+          }
+
+          ctx.translate(0, -platform.height / 2 - 7);
+          ctx.rotate(elapsed * 4.2);
+          ctx.fillStyle = Math.sin(elapsed * 8 + platform.phase) > 0
+            ? "#ff704d"
+            : "#ffd166";
+          ctx.beginPath();
+          ctx.arc(-12, 0, 5, 0, Math.PI * 2);
+          ctx.arc(12, 0, 5, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
         }
       }
