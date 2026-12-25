@@ -91,6 +91,8 @@
       let audioContext = null;
       let transitionToLevel2 = false;
       let level = 1;
+      let conveyorDirection = 1;
+      let conveyorReversedAt = 0;
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -437,8 +439,17 @@
 
           ctx.fillStyle = "#789096";
           ctx.font = "700 11px Inter, system-ui, sans-serif";
-          ctx.fillText("LANE A  ->", 104, cableY(104) - 24);
-          ctx.fillText("<-  LANE B", world.width - 150, cableY(world.width - 150) + 34);
+          ctx.fillStyle = conveyorDirection === 1 ? "#789096" : "#d19b67";
+          ctx.fillText(
+            conveyorDirection === 1 ? "LANE A  ->" : "<-  LANE A",
+            104,
+            cableY(104) - 24
+          );
+          ctx.fillText(
+            conveyorDirection === 1 ? "<-  LANE B" : "LANE B  ->",
+            world.width - 150,
+            cableY(world.width - 150) + 34
+          );
         }
 
         drawAmbientCableLights();
@@ -712,7 +723,10 @@
       }
 
       function drawServiceGondola() {
-        const pathX = 430 + (elapsed * 18) % 420;
+        const laneAProgress = conveyorDirection === 1
+          ? 430 + (elapsed * 18) % 420
+          : 850 - (elapsed * 18) % 420;
+        const pathX = laneAProgress;
         const y = cableY(pathX);
         const angle = Math.atan(cableSlope(pathX)) * 0.12;
 
@@ -749,7 +763,9 @@
         ctx.restore();
 
         if (level === 2) {
-          const reverseX = 850 - (elapsed * 16) % 520;
+          const reverseX = conveyorDirection === 1
+            ? 850 - (elapsed * 16) % 520
+            : 330 + (elapsed * 16) % 520;
           const reverseY = cableY(reverseX) + 58;
           const reverseAngle = Math.atan(cableSlope(reverseX)) * 0.12;
 
@@ -994,6 +1010,22 @@
           274
         );
 
+        if (elapsed - conveyorReversedAt < 2.5) {
+          ctx.fillStyle = "rgba(128, 67, 38, 0.92)";
+          ctx.beginPath();
+          ctx.roundRect(world.width - 238, 296, 214, 44, 10);
+          ctx.fill();
+          ctx.fillStyle = "#ffe09a";
+          ctx.font = "700 12px Inter, system-ui, sans-serif";
+          ctx.fillText("BELTS REVERSED", world.width - 218, 314);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(
+            conveyorDirection === 1 ? "DIRECTION: CLOCKWISE" : "DIRECTION: COUNTER",
+            world.width - 218,
+            332
+          );
+        }
+
         if (lockedSource && beamHitFrames >= 6) {
           ctx.fillStyle = "rgba(92, 48, 24, 0.92)";
           ctx.beginPath();
@@ -1147,11 +1179,21 @@
           if (player.activeSensor === "A") {
             player.sensorAActive = !player.sensorAActive;
             player.sensorAActivations++;
-            playTone(player.sensorAActive ? 520 : 180, 0.12, "triangle", 0.05);
           } else {
             player.sensorBActive = !player.sensorBActive;
             player.sensorBActivations++;
-            playTone(player.sensorBActive ? 620 : 180, 0.12, "triangle", 0.05);
+          }
+          const totalActivations =
+            player.sensorAActivations + player.sensorBActivations;
+          playTone(
+            totalActivations % 3 === 0 ? 720 : 520,
+            0.14,
+            "triangle",
+            0.06
+          );
+          if (totalActivations > 0 && totalActivations % 3 === 0) {
+            conveyorDirection *= -1;
+            conveyorReversedAt = elapsed;
           }
         }
         keys.add(event.code);
