@@ -108,6 +108,8 @@
       let level2Duration = 60;
       let level2TimedOut = false;
       let crosswind = 0;
+      let crosswindTarget = 0;
+      let windGust = 0;
       let beamAttempts = 0;
       let successfulBeamHits = 0;
       let lightningFlash = 0;
@@ -135,22 +137,38 @@
       }
 
       function cableY(x) {
+        let baseY;
         if (level === 2) {
-          return 220 - 32 * Math.sin((x / world.width) * Math.PI * 2.5)
+          baseY = 220 - 32 * Math.sin((x / world.width) * Math.PI * 2.5)
             - 18 * Math.sin((x / world.width) * Math.PI * 5);
+        } else {
+          baseY = 235 - 42 * Math.sin((x / world.width) * Math.PI * 1.25);
         }
-        return 235 - 42 * Math.sin((x / world.width) * Math.PI * 1.25);
+        const positionPhase = (x / world.width) * Math.PI * 2 - elapsed * 0.32;
+        const swayStrength = level === 2 ? 24 : 12;
+        return baseY + crosswind * swayStrength * (0.55 + 0.45 * Math.sin(positionPhase))
+          + windGust * swayStrength * 0.18 * Math.sin(positionPhase * 1.7);
       }
 
       function cableSlope(x) {
+        let baseSlope;
         if (level === 2) {
-          return -32 * (Math.PI * 2.5 / world.width) *
+          baseSlope = -32 * (Math.PI * 2.5 / world.width) *
             Math.cos((x / world.width) * Math.PI * 2.5)
             - 18 * (Math.PI * 5 / world.width) *
             Math.cos((x / world.width) * Math.PI * 5);
+        } else {
+          baseSlope = -42 * (Math.PI * 1.25 / world.width) *
+            Math.cos((x / world.width) * Math.PI * 1.25);
         }
-        return -42 * (Math.PI * 1.25 / world.width) *
-          Math.cos((x / world.width) * Math.PI * 1.25);
+        const positionPhase = (x / world.width) * Math.PI * 2 - elapsed * 0.32;
+        const swayStrength = level === 2 ? 24 : 12;
+        const phaseDerivative = Math.PI * 2 / world.width;
+        const longSwaySlope = crosswind * swayStrength * 0.45
+          * Math.cos(positionPhase) * phaseDerivative;
+        const gustSlope = windGust * swayStrength * 0.18
+          * Math.cos(positionPhase * 1.7) * phaseDerivative * 1.7;
+        return baseSlope + longSwaySlope + gustSlope;
       }
 
       function clamp(value, min, max) {
@@ -204,14 +222,14 @@
         const anySensorActive = player.sensorAActive || player.sensorBActive || player.sensorCActive;
         if (anySensorActive && keys.has("Space")) beamAttempts++;
 
-        const windStrength = level === 2 ? 0.42 : 0.14;
-        crosswind = Math.sin(elapsed * 0.38) * windStrength
-          + Math.sin(elapsed * 1.13) * windStrength * 0.28;
-        player.sensorOffsetX = clamp(
-          player.sensorOffsetX + crosswind * dt * 18,
-          -78,
-          78
-        );
+        const windStrength = level === 2 ? 0.48 : 0.18;
+        windGust = Math.sin(elapsed * 0.73) * 0.16
+          + Math.sin(elapsed * 1.91) * 0.07;
+        crosswindTarget = Math.sin(elapsed * 0.38) * windStrength
+          + Math.sin(elapsed * 1.13) * windStrength * 0.34
+          + windGust * 0.52;
+        const windResponse = 1 - Math.exp(-dt * (level === 2 ? 2.1 : 2.8));
+        crosswind += (crosswindTarget - crosswind) * windResponse;
 
         cargoImpact = Math.max(0, cargoImpact - dt);
 
@@ -229,14 +247,14 @@
         if (keys.has("ArrowDown") || keys.has("KeyS")) ay += 1;
 
         if (keys.has("KeyQ")) {
-          if (player.activeSensor === "A") player.aimAngle -= 1.25 * dt;
-          else if (player.activeSensor === "B") player.aimAngleB -= 1.25 * dt;
-          else if (player.activeSensor === "C") player.aimAngleC -= 1.25 * dt;
+          if (player.activeSensor === "A") player.aimAngle -= 1.55 * dt;
+          else if (player.activeSensor === "B") player.aimAngleB -= 1.55 * dt;
+          else if (player.activeSensor === "C") player.aimAngleC -= 1.55 * dt;
         }
         if (keys.has("KeyE")) {
-          if (player.activeSensor === "A") player.aimAngle += 1.25 * dt;
-          else if (player.activeSensor === "B") player.aimAngleB += 1.25 * dt;
-          else if (player.activeSensor === "C") player.aimAngleC += 1.25 * dt;
+          if (player.activeSensor === "A") player.aimAngle += 1.55 * dt;
+          else if (player.activeSensor === "B") player.aimAngleB += 1.55 * dt;
+          else if (player.activeSensor === "C") player.aimAngleC += 1.55 * dt;
         }
         player.aimAngle = clamp(player.aimAngle, -1.25, 1.25);
         player.aimAngleB = clamp(player.aimAngleB, -1.25, 1.25);
@@ -304,9 +322,11 @@
         const sensorX = player.x + player.sensorOffsetX;
         const sensorY = player.y + 32 + player.sensorDepth;
         const beamLength = 190;
+        const windBeamDrift = crosswind * (level === 2 ? 0.095 : 0.065)
+          + windGust * (level === 2 ? 0.035 : 0.018);
         const beams = [];
         if (player.sensorAActive) {
-          const alignmentDriftA = player.aimAngle + crosswind * 0.055;
+          const alignmentDriftA = player.aimAngle + windBeamDrift;
           beams.push({
             label: "A",
             x1: sensorX - 18,
@@ -316,7 +336,7 @@
           });
         }
         if (player.sensorBActive) {
-          const alignmentDriftB = player.aimAngleB + crosswind * 0.055;
+          const alignmentDriftB = player.aimAngleB + windBeamDrift;
           beams.push({
             label: "B",
             x1: sensorX + 18,
@@ -326,7 +346,7 @@
           });
         }
         if (player.sensorCActive) {
-          const alignmentDriftC = player.aimAngleC + crosswind * 0.055;
+          const alignmentDriftC = player.aimAngleC + windBeamDrift;
           beams.push({
             label: "C",
             x1: sensorX,
@@ -1338,7 +1358,11 @@
         ctx.fillText(windLabel, world.width - 218, 359);
         ctx.fillStyle = "#dce8e5";
         ctx.font = "600 11px Inter, system-ui, sans-serif";
-        ctx.fillText(`WIND ${Math.abs(crosswind).toFixed(2)}  ALIGNMENT DRIFT`, world.width - 218, 376);
+        ctx.fillText(
+          `WIND ${Math.abs(crosswind).toFixed(2)}  GUST ${Math.abs(windGust).toFixed(2)}`,
+          world.width - 218,
+          376
+        );
 
         if (elapsed - conveyorReversedAt < 2.5) {
           ctx.fillStyle = "rgba(128, 67, 38, 0.92)";
@@ -1617,4 +1641,8 @@
       canvas.addEventListener("pointercancel", () => { pointer.active = false; });
 
       resize();
-      requestAnima
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
