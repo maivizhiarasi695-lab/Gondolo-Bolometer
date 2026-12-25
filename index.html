@@ -71,7 +71,8 @@
         { x: 1060, y: 250, radius: 22, discovered: false, phase: 4.1, type: "sheave", name: "EAST SHEAVE" },
         { x: 630, y: 570, radius: 34, discovered: false, phase: 5.2, name: "NORTH CHAMBER", requiredSensor: "A" },
         { x: 850, y: 610, radius: 34, discovered: false, phase: 6.1, name: "SOUTH CHAMBER", requiredSensor: "B" },
-        { x: 430, y: 535, radius: 34, discovered: false, phase: 7.0, name: "EAST CHAMBER", requiredSensor: "C" }
+        { x: 430, y: 535, radius: 34, discovered: false, phase: 7.0, name: "EAST CHAMBER", requiredSensor: "C" },
+        { x: 640, y: 500, radius: 42, discovered: false, phase: 7.8, name: "THERMAL CORE", finalCore: true, hidden: true }
       ];
 
       const mechanisms = [
@@ -504,6 +505,16 @@
         }
 
         for (const source of heatSources) {
+          if (source.hidden) {
+            const chamberTargets = heatSources.filter((item) =>
+              item.name === "NORTH CHAMBER" ||
+              item.name === "SOUTH CHAMBER" ||
+              item.name === "EAST CHAMBER"
+            );
+            if (chamberTargets.filter((item) => item.discovered).length < 3) continue;
+            source.hidden = false;
+            playTone(880, 0.22, "sine", 0.07);
+          }
           const sourceY = source.type === "sheave" ? cableY(source.x) : source.y;
           for (const beam of beams) {
             if (source.requiredSensor && source.requiredSensor !== beam.label) continue;
@@ -529,12 +540,25 @@
 
         beamHitFrames = beamHit ? beamHitFrames + 1 : 0;
         const found = heatSources.filter((source) => source.discovered).length;
+        const level1Found = heatSources.filter((source) =>
+          !source.finalCore &&
+          source.name !== "NORTH CHAMBER" &&
+          source.name !== "SOUTH CHAMBER" &&
+          source.name !== "EAST CHAMBER" &&
+          source.discovered
+        ).length;
+        const level1Targets = heatSources.filter((source) =>
+          !source.finalCore &&
+          source.name !== "NORTH CHAMBER" &&
+          source.name !== "SOUTH CHAMBER" &&
+          source.name !== "EAST CHAMBER"
+        ).length;
         if (found > previousFound) {
           score += (found - previousFound) * 1000;
           previousFound = found;
           playTone(660 + found * 70, 0.18, "triangle", 0.08);
         }
-        if (level === 1 && found === heatSources.length && !victory) {
+        if (level === 1 && level1Found === level1Targets && !victory) {
           victory = true;
           victoryAt = elapsed;
           score += 2500;
@@ -549,6 +573,11 @@
           transitionToLevel2 = false;
           tutorialVisible = true;
           heatSources.forEach((source) => { source.discovered = false; });
+          const thermalCore = heatSources.find((source) => source.finalCore);
+          if (thermalCore) {
+            thermalCore.hidden = true;
+            thermalCore.discovered = false;
+          }
           previousFound = 0;
           sensorEnergy = 100;
           energyDepletedAt = 0;
@@ -572,8 +601,9 @@
             source.name === "EAST CHAMBER"
           );
           const detectedChambers = chamberTargets.filter((source) => source.discovered).length;
+          const thermalCore = heatSources.find((source) => source.finalCore);
 
-          if (detectedChambers === 3) {
+          if (detectedChambers === 3 && thermalCore?.discovered) {
             victory = true;
             victoryAt = elapsed;
             score += 3000 + Math.max(0, Math.ceil(level2Duration - level2Elapsed)) * 20;
@@ -1417,7 +1447,8 @@
 
       function drawHeatSources() {
         for (const source of heatSources) {
-          if (!source.discovered) continue;
+          if (source.hidden) continue;
+          if (!source.discovered && !source.finalCore) continue;
 
           const pulse = 1 + Math.sin(elapsed * 4 + source.phase) * 0.12;
           const sourceY = source.type === "sheave" ? cableY(source.x) : source.y;
@@ -1450,6 +1481,18 @@
             ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
           }
           ctx.stroke();
+
+          if (source.finalCore) {
+            ctx.strokeStyle = "rgba(255, 255, 210, 0.92)";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 16 + Math.sin(elapsed * 5) * 4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = source.discovered ? "#ffffff" : "#fff5b0";
+            ctx.beginPath();
+            ctx.arc(0, 0, source.discovered ? 9 : 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         }
       }
@@ -1507,6 +1550,19 @@
         ctx.fillText(`SENSOR ${player.activeSensor}  |  1 / 2 / 3 SELECT  |  X`, world.width - 218, 82);
 
         const found = heatSources.filter((source) => source.discovered).length;
+        const level1Found = heatSources.filter((source) =>
+          !source.finalCore &&
+          source.name !== "NORTH CHAMBER" &&
+          source.name !== "SOUTH CHAMBER" &&
+          source.name !== "EAST CHAMBER" &&
+          source.discovered
+        ).length;
+        const level1Targets = heatSources.filter((source) =>
+          !source.finalCore &&
+          source.name !== "NORTH CHAMBER" &&
+          source.name !== "SOUTH CHAMBER" &&
+          source.name !== "EAST CHAMBER"
+        ).length;
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
         ctx.beginPath();
         ctx.roundRect(world.width - 238, 86, 214, 86, 10);
@@ -1520,9 +1576,16 @@
             source.name === "EAST CHAMBER"
           );
           const chamberFound = chamberTargets.filter((source) => source.discovered).length;
-          ctx.fillText(`TARGETS  ${chamberFound} / 3`, world.width - 218, 112);
+          const thermalCore = heatSources.find((source) => source.finalCore);
+          ctx.fillText(
+            thermalCore?.hidden
+              ? `CHAMBERS  ${chamberFound} / 3`
+              : `FINAL CORE  ${thermalCore?.discovered ? "LOCKED" : "REVEAL"}`,
+            world.width - 218,
+            112
+          );
         } else {
-          ctx.fillText(`HEAT SOURCES  ${found} / ${heatSources.length}`, world.width - 218, 112);
+          ctx.fillText(`HEAT SOURCES  ${level1Found} / ${level1Targets}`, world.width - 218, 112);
         }
 
         ctx.fillStyle = "#90a7a8";
@@ -1547,7 +1610,10 @@
         ctx.fillStyle = "rgba(182, 205, 202, 0.18)";
         ctx.fillRect(world.width - 218, 172, 174, 4);
         ctx.fillStyle = "#f4c96f";
-        ctx.fillRect(world.width - 218, 172, 174 * found / heatSources.length, 4);
+        const levelProgress = level === 2
+          ? found / heatSources.length
+          : level1Found / level1Targets;
+        ctx.fillRect(world.width - 218, 172, 174 * levelProgress, 4);
 
         const totalActivations =
           player.sensorAActivations + player.sensorBActivations + player.sensorCActivations;
@@ -1684,6 +1750,9 @@
         ctx.fillText("WASD / Arrow Keys  -  Move and aim", world.width / 2, world.height / 2 - 5);
         ctx.fillText("1 / 2 / 3  -  Select sensor A, B or C", world.width / 2, world.height / 2 + 25);
         ctx.fillText("Q / E  -  Rotate selected beam", world.width / 2, world.height / 2 + 55);
+        if (level === 2) {
+          ctx.fillText("After 3 chambers, aim any sensor at the hidden thermal core.", world.width / 2, world.height / 2 + 85);
+        }
 
         ctx.fillStyle = "#d89b4d";
         ctx.beginPath();
@@ -1730,10 +1799,11 @@
           ? heatSources.filter((source) =>
               source.name === "NORTH CHAMBER" ||
               source.name === "SOUTH CHAMBER" ||
-              source.name === "EAST CHAMBER"
+              source.name === "EAST CHAMBER" ||
+              source.finalCore
             ).filter((source) => source.discovered).length
           : heatSources.filter((source) => source.discovered).length;
-        const targetCount = level === 2 ? 3 : heatSources.length;
+        const targetCount = level === 2 ? 4 : heatSources.length;
         const accuracy = beamAttempts > 0
           ? clamp(Math.round(successfulBeamHits / beamAttempts * 100), 0, 100)
           : clamp(successfulBeamHits * 25, 0, 100);
@@ -1775,7 +1845,7 @@
 
         ctx.fillStyle = "#cbd8d5";
         ctx.font = "700 16px Inter, system-ui, sans-serif";
-        ctx.fillText("Align Sensors A, B and C on all three targets within 45 seconds.", world.width / 2, world.height / 2 + 32);
+        ctx.fillText("Detect all three chambers, reveal the core, and aim at it within 45 seconds.", world.width / 2, world.height / 2 + 32);
         ctx.fillStyle = "#d89b4d";
         ctx.beginPath();
         ctx.roundRect(world.width / 2 - 105, world.height / 2 + 70, 210, 44, 10);
@@ -1840,6 +1910,11 @@
               source.discovered = false;
             }
           });
+          const thermalCore = heatSources.find((source) => source.finalCore);
+          if (thermalCore) {
+            thermalCore.discovered = false;
+            thermalCore.hidden = true;
+          }
           sensorEnergy = 100;
           energyDepletedAt = 0;
           player.sensorAActive = true;
