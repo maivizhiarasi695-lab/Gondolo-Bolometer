@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gondolo Bolometer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #07111f;
+    }
+
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      image-rendering: auto;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Gondola bolometer calibration game"></canvas>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      const world = { width: 1280, height: 720 };
+      const keys = new Set();
+      const pointer = { active: false, x: 0, y: 0 };
+
+      const player = {
+        x: 640,
+        y: 310,
+        vx: 0,
+        vy: 0,
+        width: 58,
+        height: 44,
+        speed: 280,
+        cableIndex: 0,
+        sensorDepth: 90
+      };
+
+      const stars = Array.from({ length: 110 }, (_, i) => ({
+        x: (i * 137.71) % world.width,
+        y: 18 + ((i * 83.47) % 270),
+        radius: 0.6 + (i % 4) * 0.32,
+        phase: i * 0.63
+      }));
+
+      let lastTime = performance.now();
+      let elapsed = 0;
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(window.innerWidth * dpr);
+        canvas.height = Math.round(window.innerHeight * dpr);
+        canvas.style.width = `${window.innerWidth}px`;
+        canvas.style.height = `${window.innerHeight}px`;
+        ctx.setTransform(
+          canvas.width / world.width,
+          0,
+          0,
+          canvas.height / world.height,
+          0,
+          0
+        );
+      }
+
+      function cableY(x) {
+        return 235 - 42 * Math.sin((x / world.width) * Math.PI * 1.25);
+      }
+
+      function cableSlope(x) {
+        return -42 * (Math.PI * 1.25 / world.width) *
+          Math.cos((x / world.width) * Math.PI * 1.25);
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function update(dt) {
+        elapsed += dt;
+
+        let ax = 0;
+        let ay = 0;
+        if (keys.has("ArrowLeft") || keys.has("KeyA")) ax -= 1;
+        if (keys.has("ArrowRight") || keys.has("KeyD")) ax += 1;
+        if (keys.has("ArrowUp") || keys.has("KeyW")) ay -= 1;
+        if (keys.has("ArrowDown") || keys.has("KeyS")) ay += 1;
+
+        if (pointer.active) {
+          const dx = pointer.x - player.x;
+          ax = Math.abs(dx) > 12 ? Math.sign(dx) : 0;
+        }
+
+        const length = Math.hypot(ax, ay);
+        if (length > 0) {
+          ax /= length;
+          ay /= length;
+        }
+
+        const targetVx = ax * player.speed;
+        const targetVy = ay * player.speed;
+        player.vx += (targetVx - player.vx) * Math.min(1, dt * 9);
+        player.vy += (targetVy - player.vy) * Math.min(1, dt * 9);
+
+        player.x += player.vx * dt;
+        player.x = clamp(player.x, 60, world.width - 60);
+        player.sensorDepth = clamp(
+          player.sensorDepth - ay * player.speed * dt * 0.42,
+          45,
+          155
+        );
+      }
+
+      function drawSky() {
+        const gradient = ctx.createLinearGradient(0, 0, 0, world.height);
+        gradient.addColorStop(0, "#07162b");
+        gradient.addColorStop(0.48, "#163c66");
+        gradient.addColorStop(1, "#d7a36d");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, world.width, world.height);
+
+        ctx.fillStyle = "#f4b963";
+        ctx.beginPath();
+        ctx.arc(1080, 155, 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 219, 161, 0.16)";
+        ctx.beginPath();
+        ctx.arc(1080, 155, 72, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (const star of stars) {
+          const alpha = 0.18 + 0.5 * (Math.sin(elapsed * 1.8 + star.phase) + 1) / 2;
+          ctx.fillStyle = `rgba(220, 236, 255, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+        ctx.beginPath();
+        ctx.moveTo(0, 330);
+        ctx.bezierCurveTo(180, 280, 260, 380, 420, 318);
+        ctx.bezierCurveTo(600, 250, 700, 350, 850, 300);
+        ctx.bezierCurveTo(1010, 250, 1130, 330, 1280, 270);
+        ctx.lineTo(1280, 350);
+        ctx.bezierCurveTo(1090, 360, 920, 390, 740, 360);
+        ctx.bezierCurveTo(520, 325, 330, 400, 0, 360);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawMountainLayer(baseY, peaks, fill, snow) {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.moveTo(0, world.height);
+        ctx.lineTo(0, baseY);
+
+        for (let i = 0; i <= peaks; i++) {
+          const x = (i / peaks) * world.width;
+          const mountainHeight = 65 + ((i * 71) % 150);
+          ctx.lineTo(x, baseY - mountainHeight);
+        }
+
+        ctx.lineTo(world.width, world.height);
+        ctx.closePath();
+        ctx.fill();
+
+        if (snow) {
+          ctx.fillStyle = "rgba(235, 244, 248, 0.82)";
+          ctx.beginPath();
+          ctx.moveTo(0, baseY);
+          for (let i = 0; i <= peaks; i++) {
+            const x = (i / peaks) * world.width;
+            const mountainHeight = 65 + ((i * 71) % 150);
+            const top = baseY - mountainHeight;
+            ctx.lineTo(x - 38, top + 55);
+            ctx.lineTo(x, top);
+            ctx.lineTo(x + 42, top + 58);
+          }
+          ctx.lineTo(world.width, baseY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      function drawMountains() {
+        drawMountainLayer(590, 9, "#6e7f88", false);
+        drawMountainLayer(555, 8, "#4c6571", true);
+        drawMountainLayer(510, 7, "#263f49", false);
+
+        ctx.fillStyle = "#d7c2a6";
+        ctx.fillRect(0, 650, world.width, 70);
+
+        ctx.fillStyle = "#4a3428";
+        ctx.fillRect(0, 690, world.width, 30);
+      }
+
+      function drawCableSystem() {
+        ctx.save();
+        ctx.strokeStyle = "#26333a";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, cableY(0));
+        for (let x = 0; x <= world.width; x += 8) {
+          ctx.lineTo(x, cableY(x));
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(220, 229, 231, 0.42)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, cableY(0) - 9);
+        for (let x = 0; x <= world.width; x += 8) {
+          ctx.lineTo(x, cableY(x) - 9);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        drawTowers();
+      }
+
+      function drawTower(x) {
+        const groundY = 650;
+        const cableTop = cableY(x);
+        ctx.save();
+        ctx.strokeStyle = "#26343a";
+        ctx.fillStyle = "#26343a";
+        ctx.lineWidth = 7;
+
+        ctx.beginPath();
+        ctx.moveTo(x - 25, groundY);
+        ctx.lineTo(x - 10, cableTop);
+        ctx.lineTo(x + 10, cableTop);
+        ctx.lineTo(x + 25, groundY);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x - 17, groundY - 75);
+        ctx.lineTo(x + 17, cableTop - 44);
+        ctx.moveTo(x + 17, groundY - 75);
+        ctx.lineTo(x - 17, cableTop - 44);
+        ctx.stroke();
+
+        ctx.fillRect(x - 13, cableTop - 14, 26, 12);
+        ctx.restore();
+      }
+
+      function drawTowers() {
+        drawTower(210);
+        drawTower(1060);
+      }
+
+      function drawGondola() {
+        const y = cableY(player.x);
+        const angle = Math.atan(cableSlope(player.x)) * 0.18;
+        player.y = y + 58;
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(angle);
+
+        ctx.strokeStyle = "#26343a";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-20, -28);
+        ctx.lineTo(-11, -72);
+        ctx.moveTo(20, -28);
+        ctx.lineTo(11, -72);
+        ctx.stroke();
+
+        ctx.fillStyle = "#c74732";
+        ctx.beginPath();
+        ctx.roundRect(-29, -31, 58, 42, 7);
+        ctx.fill();
+
+        ctx.fillStyle = "#e9c596";
+        ctx.fillRect(-22, -24, 44, 21);
+
+        ctx.fillStyle = "#18313b";
+        ctx.fillRect(-18, -20, 36, 13);
+
+        ctx.fillStyle = "#edf5f2";
+        ctx.beginPath();
+        ctx.roundRect(-5, -52, 10, 17, 3);
+        ctx.fill();
+
+        ctx.fillStyle = "#f3d45b";
+        ctx.beginPath();
+        ctx.arc(-18, -34, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        drawSensor();
+      }
+
+      function drawSensor() {
+        ctx.save();
+        ctx.translate(player.x, player.y + 32);
+
+        ctx.strokeStyle = "#dce7e8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, player.sensorDepth);
+        ctx.stroke();
+
+        ctx.fillStyle = "#1d3944";
+        ctx.beginPath();
+        ctx.moveTo(-13, player.sensorDepth - 4);
+        ctx.lineTo(0, player.sensorDepth + 14);
+        ctx.lineTo(13, player.sensorDepth - 4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(248, 199, 91, 0.7)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, player.sensorDepth + 14, 18 + Math.sin(elapsed * 3) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawHud() {
+        ctx.save();
+        ctx.fillStyle = "rgba(7, 20, 31, 0.78)";
+        ctx.beginPath();
+        ctx.roundRect(24, 24, 310, 78, 12);
+        ctx.fill();
+
+        ctx.fillStyle = "#aabcc3";
+        ctx.font = "600 12px Inter, system-ui, sans-serif";
+        ctx.fillText("BOLOMETER FIELD SENSOR", 44, 48);
+
+        ctx.fillStyle = "#f3f7f5";
+        ctx.font = "700 24px Inter, system-ui, sans-serif";
+        ctx.fillText("DEPTH  " + Math.round(player.sensorDepth * 8), 44, 82);
+
+        ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
+        ctx.beginPath();
+        ctx.roundRect(world.width - 238, 24, 214, 54, 12);
+        ctx.fill();
+        ctx.fillStyle = "#d7e2df";
+        ctx.font = "600 14px Inter, system-ui, sans-serif";
+        ctx.fillText("WASD / ARROWS TO MOVE", world.width - 218, 57);
+
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, world.width, world.height);
+        drawSky();
+        drawMountains();
+        drawCableSystem();
+        drawGondola();
+        drawHud();
+      }
+
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.033);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      function canvasPoint(event) {
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = (event.clientX - rect.left) * world.width / rect.width;
+        pointer.y = (event.clientY - rect.top) * world.height / rect.height;
+      }
+
+      window.addEventListener("resize", resize);
+      window.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
+          event.preventDefault();
+        }
+        keys.add(event.code);
+      });
+      window.addEventListener("keyup", (event) => keys.delete(event.code));
+      canvas.addEventListener("pointerdown", (event) => {
+        pointer.active = true;
+        canvasPoint(event);
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (pointer.active) canvasPoint(event);
+      });
+      canvas.addEventListener("pointerup", () => { pointer.active = false; });
+      canvas.addEventListener("pointercancel", () => { pointer.active = false; });
+
+      resize();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
