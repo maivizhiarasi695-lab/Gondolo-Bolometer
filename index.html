@@ -56,7 +56,9 @@
         aimAngleB: 0,
         activeSensor: "A",
         sensorAActive: true,
-        sensorBActive: true
+        sensorBActive: true,
+        sensorAActivations: 0,
+        sensorBActivations: 0
       };
 
       const heatSources = [
@@ -975,6 +977,23 @@
         ctx.fillStyle = "#f4c96f";
         ctx.fillRect(world.width - 218, 168, 174 * found / heatSources.length, 4);
 
+        const totalActivations =
+          player.sensorAActivations + player.sensorBActivations;
+        ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
+        ctx.beginPath();
+        ctx.roundRect(world.width - 238, 232, 214, 54, 10);
+        ctx.fill();
+        ctx.fillStyle = "#dce8e5";
+        ctx.font = "700 12px Inter, system-ui, sans-serif";
+        ctx.fillText(`ACTIVATIONS  ${totalActivations}`, world.width - 218, 252);
+        ctx.fillStyle = "#90a7a8";
+        ctx.font = "600 11px Inter, system-ui, sans-serif";
+        ctx.fillText(
+          `A ${player.sensorAActivations}   |   B ${player.sensorBActivations}`,
+          world.width - 218,
+          274
+        );
+
         if (lockedSource && beamHitFrames >= 6) {
           ctx.fillStyle = "rgba(92, 48, 24, 0.92)";
           ctx.beginPath();
@@ -1125,9 +1144,15 @@
           playTone(520, 0.08, "sine", 0.04);
         }
         if (event.code === "KeyX") {
-          if (player.activeSensor === "A") player.sensorAActive = !player.sensorAActive;
-          else player.sensorBActive = !player.sensorBActive;
-          playTone(player.activeSensor === "A" ? (player.sensorAActive ? 520 : 180) : (player.sensorBActive ? 620 : 180), 0.12, "triangle", 0.05);
+          if (player.activeSensor === "A") {
+            player.sensorAActive = !player.sensorAActive;
+            player.sensorAActivations++;
+            playTone(player.sensorAActive ? 520 : 180, 0.12, "triangle", 0.05);
+          } else {
+            player.sensorBActive = !player.sensorBActive;
+            player.sensorBActivations++;
+            playTone(player.sensorBActive ? 620 : 180, 0.12, "triangle", 0.05);
+          }
         }
         keys.add(event.code);
       });
