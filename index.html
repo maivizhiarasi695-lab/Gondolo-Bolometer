@@ -109,7 +109,7 @@
       let conveyorReversedLanes = [];
       let cargoImpact = 0;
       let level2StartedAt = null;
-      let level2Duration = 60;
+      let level2Duration = 45;
       let level2TimedOut = false;
       let crosswind = 0;
       let crosswindTarget = 0;
@@ -552,6 +552,10 @@
           previousFound = 0;
           sensorEnergy = 100;
           energyDepletedAt = 0;
+          laneDirections.A = 1;
+          laneDirections.B = -1;
+          laneDirections.C = 1;
+          conveyorReversedLanes = [];
           level2StartedAt = null;
           level2TimedOut = false;
         }
@@ -1474,8 +1478,22 @@
           : Math.max(0, Math.ceil(levelDuration - elapsed));
         const minutes = Math.floor(remainingSeconds / 60);
         const seconds = remainingSeconds % 60;
-        ctx.fillStyle = remainingSeconds <= 30 ? "#ff7a64" : "#dce8e5";
+        const timerUrgent = level === 2 && remainingSeconds <= 15;
+        const timerPulse = timerUrgent
+          ? 0.72 + Math.sin(elapsed * 8) * 0.28
+          : 1;
+        ctx.fillStyle = remainingSeconds <= (level === 2 ? 15 : 30)
+          ? `rgba(255, 122, 100, ${timerPulse})`
+          : "#dce8e5";
         ctx.fillText(`TIME ${minutes}:${String(seconds).padStart(2, "0")}`, 178, 112);
+
+        if (level === 2 && level2StartedAt !== null) {
+          const timerRatio = remainingSeconds / level2Duration;
+          ctx.fillStyle = "rgba(182, 205, 202, 0.18)";
+          ctx.fillRect(44, 120, 174, 5);
+          ctx.fillStyle = timerUrgent ? "#ff7563" : "#76d3bd";
+          ctx.fillRect(44, 120, 174 * timerRatio, 5);
+        }
 
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
         ctx.beginPath();
@@ -1654,7 +1672,13 @@
 
         ctx.fillStyle = "#eef4f1";
         ctx.font = "700 17px Inter, system-ui, sans-serif";
-        ctx.fillText("Aim the radiant sensor at hidden heat sources.", world.width / 2, world.height / 2 - 42);
+        ctx.fillText(
+          level === 2
+            ? "Detect all three heat sources within 45 seconds."
+            : "Aim the radiant sensor at hidden heat sources.",
+          world.width / 2,
+          world.height / 2 - 42
+        );
         ctx.fillStyle = "#b8c8c7";
         ctx.font = "600 15px Inter, system-ui, sans-serif";
         ctx.fillText("WASD / Arrow Keys  -  Move and aim", world.width / 2, world.height / 2 - 5);
@@ -1751,7 +1775,7 @@
 
         ctx.fillStyle = "#cbd8d5";
         ctx.font = "700 16px Inter, system-ui, sans-serif";
-        ctx.fillText("Align Sensors A, B and C on all three targets within 60 seconds.", world.width / 2, world.height / 2 + 32);
+        ctx.fillText("Align Sensors A, B and C on all three targets within 45 seconds.", world.width / 2, world.height / 2 + 32);
         ctx.fillStyle = "#d89b4d";
         ctx.beginPath();
         ctx.roundRect(world.width / 2 - 105, world.height / 2 + 70, 210, 44, 10);
@@ -1803,6 +1827,10 @@
         if (event.code === "KeyR" && level2TimedOut) {
           level2TimedOut = false;
           level2StartedAt = elapsed;
+          laneDirections.A = 1;
+          laneDirections.B = -1;
+          laneDirections.C = 1;
+          conveyorReversedLanes = [];
           heatSources.forEach((source) => {
             if (
               source.name === "NORTH CHAMBER" ||
@@ -1814,6 +1842,9 @@
           });
           sensorEnergy = 100;
           energyDepletedAt = 0;
+          player.sensorAActive = true;
+          player.sensorBActive = true;
+          player.sensorCActive = true;
           playTone(440, 0.14, "triangle", 0.06);
         }
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyQ", "KeyE", "Digit1", "Digit2", "Digit3", "KeyX", "Space"].includes(event.code)) {
