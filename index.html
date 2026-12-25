@@ -98,6 +98,8 @@
       let level2Duration = 60;
       let level2TimedOut = false;
       let crosswind = 0;
+      let beamAttempts = 0;
+      let successfulBeamHits = 0;
       const laneCargo = [
         { lane: "A", phase: 0.08, width: 44, height: 28, color: "#6f8f80", type: "container" },
         { lane: "A", phase: 0.58, width: 34, height: 34, color: "#a85f43", type: "barrier" },
@@ -186,6 +188,9 @@
         elapsed += dt;
         lockedSource = null;
         let beamHit = false;
+
+        const anySensorActive = player.sensorAActive || player.sensorBActive;
+        if (anySensorActive && keys.has("Space")) beamAttempts++;
 
         const windStrength = level === 2 ? 0.42 : 0.14;
         crosswind = Math.sin(elapsed * 0.38) * windStrength
@@ -318,6 +323,10 @@
               source.discovered = true;
               lockedSource = source;
               beamHit = true;
+              if (!source.countedHit) {
+                source.countedHit = true;
+                successfulBeamHits++;
+              }
             }
           }
         }
@@ -1272,20 +1281,32 @@
 
         ctx.fillStyle = "#bcd0cc";
         ctx.font = "700 18px Inter, system-ui, sans-serif";
-        ctx.fillText(`${heatSources.length} HEAT TARGETS DETECTED`, world.width / 2, world.height / 2 + 20);
-        ctx.fillText(`FINAL SCORE  ${String(score).padStart(6, "0")}`, world.width / 2, world.height / 2 + 55);
+        const detectedCount = level === 2
+          ? heatSources.filter((source) =>
+              source.name === "NORTH CHAMBER" || source.name === "SOUTH CHAMBER"
+            ).filter((source) => source.discovered).length
+          : heatSources.filter((source) => source.discovered).length;
+        const targetCount = level === 2 ? 2 : heatSources.length;
+        const accuracy = beamAttempts > 0
+          ? clamp(Math.round(successfulBeamHits / beamAttempts * 100), 0, 100)
+          : clamp(successfulBeamHits * 25, 0, 100);
+        ctx.fillText(`TARGETS DETECTED  ${detectedCount} / ${targetCount}`, world.width / 2, world.height / 2 + 20);
+        ctx.fillText(`ACCURACY  ${accuracy}%`, world.width / 2, world.height / 2 + 50);
+        ctx.fillText(`FINAL SCORE  ${String(score).padStart(6, "0")}`, world.width / 2, world.height / 2 + 80);
 
-        if (age > 1.25) {
-          ctx.fillStyle = "#ffdda0";
-          ctx.font = "700 16px Inter, system-ui, sans-serif";
-          ctx.fillText("PREPARING LEVEL 2...", world.width / 2, world.height / 2 + 102);
-
-          ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
-          ctx.fillRect(world.width / 2 - 150, world.height / 2 + 122, 300, 7);
-          ctx.fillStyle = "#f4c96f";
-          const progress = clamp((age - 1.25) / 3.95, 0, 1);
-          ctx.fillRect(world.width / 2 - 150, world.height / 2 + 122, 300 * progress, 7);
-        }
+        ctx.fillStyle = "#10232a";
+        ctx.beginPath();
+        ctx.roundRect(world.width / 2 - 170, world.height / 2 + 105, 340, 58, 12);
+        ctx.fill();
+        ctx.strokeStyle = "#f4c96f";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#f4c96f";
+        ctx.font = "800 16px Inter, system-ui, sans-serif";
+        ctx.fillText(level === 2 ? "LEVEL 3 UNLOCKED" : "LEVEL 2 UNLOCKED", world.width / 2, world.height / 2 + 131);
+        ctx.fillStyle = "#bcd0cc";
+        ctx.font = "700 12px Inter, system-ui, sans-serif";
+        ctx.fillText(level === 2 ? "NEW SURVEY ROUTE AVAILABLE" : "MULTI-LANE CHALLENGE AVAILABLE", world.width / 2, world.height / 2 + 150);
 
         ctx.restore();
       }
