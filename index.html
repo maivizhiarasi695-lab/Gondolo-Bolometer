@@ -73,6 +73,10 @@
       let elapsed = 0;
       let lockedSource = null;
       let beamHitFrames = 0;
+      let score = 0;
+      let sensorEnergy = 100;
+      const levelDuration = 180;
+      let previousFound = 0;
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -116,6 +120,12 @@
         elapsed += dt;
         lockedSource = null;
         let beamHit = false;
+
+        if (beamHitFrames > 0) {
+          sensorEnergy = clamp(sensorEnergy - dt * 3.5, 0, 100);
+        } else {
+          sensorEnergy = clamp(sensorEnergy + dt * 5.5, 0, 100);
+        }
 
         let ax = 0;
         let ay = 0;
@@ -194,6 +204,11 @@
         }
 
         beamHitFrames = beamHit ? beamHitFrames + 1 : 0;
+        const found = heatSources.filter((source) => source.discovered).length;
+        if (found > previousFound) {
+          score += (found - previousFound) * 1000;
+          previousFound = found;
+        }
       }
 
       function drawSky() {
@@ -725,9 +740,9 @@
 
       function drawHud() {
         ctx.save();
-        ctx.fillStyle = "rgba(7, 20, 31, 0.78)";
+        ctx.fillStyle = "rgba(7, 20, 31, 0.86)";
         ctx.beginPath();
-        ctx.roundRect(24, 24, 310, 78, 12);
+        ctx.roundRect(24, 24, 310, 112, 12);
         ctx.fill();
 
         ctx.fillStyle = "#aabcc3";
@@ -737,6 +752,16 @@
         ctx.fillStyle = "#f3f7f5";
         ctx.font = "700 24px Inter, system-ui, sans-serif";
         ctx.fillText("DEPTH  " + Math.round(player.sensorDepth * 8), 44, 82);
+
+        ctx.fillStyle = "#ffc96b";
+        ctx.font = "700 13px Inter, system-ui, sans-serif";
+        ctx.fillText(`SCORE ${String(score).padStart(6, "0")}`, 44, 112);
+
+        const remainingSeconds = Math.max(0, Math.ceil(levelDuration - elapsed));
+        const minutes = Math.floor(remainingSeconds / 60);
+        const seconds = remainingSeconds % 60;
+        ctx.fillStyle = remainingSeconds <= 30 ? "#ff7a64" : "#dce8e5";
+        ctx.fillText(`TIME ${minutes}:${String(seconds).padStart(2, "0")}`, 178, 112);
 
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
         ctx.beginPath();
@@ -750,22 +775,37 @@
         const found = heatSources.filter((source) => source.discovered).length;
         ctx.fillStyle = "rgba(7, 20, 31, 0.68)";
         ctx.beginPath();
-        ctx.roundRect(world.width - 238, 86, 214, 42, 10);
+        ctx.roundRect(world.width - 238, 86, 214, 86, 10);
         ctx.fill();
         ctx.fillStyle = found > 0 ? "#ffc96b" : "#aabcc3";
         ctx.font = "700 13px Inter, system-ui, sans-serif";
         ctx.fillText(`HEAT SOURCES  ${found} / ${heatSources.length}`, world.width - 218, 112);
 
+        ctx.fillStyle = "#90a7a8";
+        ctx.font = "700 11px Inter, system-ui, sans-serif";
+        ctx.fillText("SENSOR ENERGY", world.width - 218, 132);
+        ctx.fillStyle = "rgba(182, 205, 202, 0.18)";
+        ctx.fillRect(world.width - 218, 140, 174, 8);
+        ctx.fillStyle = sensorEnergy > 25 ? "#76d3bd" : "#ff7563";
+        ctx.fillRect(world.width - 218, 140, 174 * sensorEnergy / 100, 8);
+
+        ctx.fillStyle = "#90a7a8";
+        ctx.fillText("LEVEL PROGRESS", world.width - 218, 160);
+        ctx.fillStyle = "rgba(182, 205, 202, 0.18)";
+        ctx.fillRect(world.width - 218, 168, 174, 4);
+        ctx.fillStyle = "#f4c96f";
+        ctx.fillRect(world.width - 218, 168, 174 * found / heatSources.length, 4);
+
         if (lockedSource && beamHitFrames >= 6) {
           ctx.fillStyle = "rgba(92, 48, 24, 0.92)";
           ctx.beginPath();
-          ctx.roundRect(world.width - 238, 138, 214, 46, 10);
+          ctx.roundRect(world.width - 238, 184, 214, 46, 10);
           ctx.fill();
           ctx.fillStyle = "#ffe49a";
           ctx.font = "700 12px Inter, system-ui, sans-serif";
-          ctx.fillText("BOLOMETER LOCK", world.width - 218, 157);
+          ctx.fillText("BOLOMETER LOCK", world.width - 218, 203);
           ctx.fillStyle = "#ffffff";
-          ctx.fillText(lockedSource.name || "HEAT TARGET", world.width - 218, 175);
+          ctx.fillText(lockedSource.name || "HEAT TARGET", world.width - 218, 221);
         }
 
         ctx.restore();
