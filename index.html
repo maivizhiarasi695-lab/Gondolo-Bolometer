@@ -118,6 +118,7 @@
       let beamAttempts = 0;
       let successfulBeamHits = 0;
       let lightningFlash = 0;
+      let cumulativeDetectedHeatSources = 0;
       const laneCargo = [
         { lane: "A", phase: 0.08, width: 44, height: 28, color: "#6f8f80", type: "container" },
         { lane: "A", phase: 0.58, width: 34, height: 34, color: "#a85f43", type: "barrier" },
@@ -527,6 +528,10 @@
               beam.y2
             );
             if (distance < source.radius * 0.62) {
+              if (!source.detectedForTotals) {
+                source.detectedForTotals = true;
+                cumulativeDetectedHeatSources++;
+              }
               source.discovered = true;
               lockedSource = source;
               beamHit = true;
@@ -1772,6 +1777,116 @@
         ctx.fillStyle = `rgba(5, 12, 19, ${Math.min(0.82, 0.35 + age * 0.5)})`;
         ctx.fillRect(0, 0, world.width, world.height);
 
+        if (level === 2) {
+          const remainingSeconds = level2StartedAt !== null
+            ? Math.max(0, Math.ceil(level2Duration - (elapsed - level2StartedAt)))
+            : 0;
+          const accuracy = beamAttempts > 0
+            ? clamp(Math.round(successfulBeamHits / beamAttempts * 100), 0, 100)
+            : clamp(successfulBeamHits * 25, 0, 100);
+          const energyEfficiency = clamp(Math.round(sensorEnergy), 0, 100);
+          const totalDetected = Math.min(cumulativeDetectedHeatSources, 8);
+
+          ctx.fillStyle = "rgba(7, 20, 31, 0.94)";
+          ctx.beginPath();
+          ctx.roundRect(world.width / 2 - 390, world.height / 2 - 270, 780, 540, 24);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(244, 201, 111, 0.78)";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          const glow = ctx.createRadialGradient(
+            world.width / 2,
+            world.height / 2 - 155,
+            10,
+            world.width / 2,
+            world.height / 2 - 155,
+            230
+          );
+          glow.addColorStop(0, "rgba(255, 205, 109, 0.24)");
+          glow.addColorStop(1, "rgba(255, 205, 109, 0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(world.width / 2 - 230, world.height / 2 - 385, 460, 460);
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#f7cd78";
+          ctx.font = "800 18px Inter, system-ui, sans-serif";
+          ctx.fillText("MISSION COMPLETE", world.width / 2, world.height / 2 - 218);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "800 52px Inter, system-ui, sans-serif";
+          ctx.fillText("THERMAL FRONTIER", world.width / 2, world.height / 2 - 165);
+
+          ctx.fillStyle = "#76d3bd";
+          ctx.font = "800 13px Inter, system-ui, sans-serif";
+          ctx.fillText("ALL THREE LEVELS COMPLETED", world.width / 2, world.height / 2 - 128);
+
+          const levels = [
+            { label: "LEVEL 1", name: "CABLE SURVEY" },
+            { label: "LEVEL 2", name: "CONVEYOR GRID" },
+            { label: "LEVEL 3", name: "THERMAL CORE" }
+          ];
+          ctx.textAlign = "left";
+          for (let i = 0; i < levels.length; i++) {
+            const x = world.width / 2 - 306 + i * 204;
+            const y = world.height / 2 - 92;
+            ctx.fillStyle = "rgba(118, 211, 189, 0.12)";
+            ctx.beginPath();
+            ctx.roundRect(x, y, 184, 62, 10);
+            ctx.fill();
+            ctx.fillStyle = "#76d3bd";
+            ctx.beginPath();
+            ctx.arc(x + 18, y + 18, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#dce8e5";
+            ctx.font = "800 12px Inter, system-ui, sans-serif";
+            ctx.fillText(levels[i].label, x + 34, y + 22);
+            ctx.fillStyle = "#90a7a8";
+            ctx.font = "700 10px Inter, system-ui, sans-serif";
+            ctx.fillText(levels[i].name, x + 34, y + 43);
+          }
+
+          const stats = [
+            { label: "TOTAL SCORE", value: String(score).padStart(6, "0"), color: "#f7cd78" },
+            { label: "HEAT SOURCES", value: `${totalDetected} / 8`, color: "#ffffff" },
+            { label: "SENSOR ACCURACY", value: `${accuracy}%`, color: "#75d5d1" },
+            { label: "TIME REMAINING", value: `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`, color: "#76d3bd" },
+            { label: "ENERGY EFFICIENCY", value: `${energyEfficiency}%`, color: "#c695ff" }
+          ];
+          ctx.textAlign = "center";
+          for (let i = 0; i < stats.length; i++) {
+            const x = world.width / 2 - 300 + (i % 3) * 300;
+            const y = world.height / 2 - 5 + Math.floor(i / 3) * 82;
+            ctx.fillStyle = "rgba(24, 45, 52, 0.82)";
+            ctx.beginPath();
+            ctx.roundRect(x - 82, y - 18, 164, 66, 10);
+            ctx.fill();
+            ctx.fillStyle = "#90a7a8";
+            ctx.font = "700 10px Inter, system-ui, sans-serif";
+            ctx.fillText(stats[i].label, x, y);
+            ctx.fillStyle = stats[i].color;
+            ctx.font = "800 22px Inter, system-ui, sans-serif";
+            ctx.fillText(stats[i].value, x, y + 34);
+          }
+
+          const buttonY = world.height / 2 + 180;
+          ctx.fillStyle = "#d89b4d";
+          ctx.beginPath();
+          ctx.roundRect(world.width / 2 - 240, buttonY - 24, 220, 48, 10);
+          ctx.fill();
+          ctx.fillStyle = "#10191d";
+          ctx.font = "800 14px Inter, system-ui, sans-serif";
+          ctx.fillText("RESTART", world.width / 2 - 130, buttonY + 5);
+
+          ctx.fillStyle = "#76d3bd";
+          ctx.beginPath();
+          ctx.roundRect(world.width / 2 + 20, buttonY - 24, 220, 48, 10);
+          ctx.fill();
+          ctx.fillStyle = "#10191d";
+          ctx.fillText("PLAY AGAIN", world.width / 2 + 130, buttonY + 5);
+          ctx.restore();
+          return;
+        }
+
         const glow = ctx.createRadialGradient(
           world.width / 2,
           world.height / 2,
@@ -1892,6 +2007,57 @@
         pointer.y = (event.clientY - rect.top) * world.height / rect.height;
       }
 
+      function resetGame() {
+        elapsed = 0;
+        lastTime = performance.now();
+        score = 0;
+        sensorEnergy = 100;
+        previousFound = 0;
+        victory = false;
+        victoryAt = 0;
+        transitionToLevel2 = false;
+        level = 1;
+        tutorialVisible = true;
+        level2StartedAt = null;
+        level2TimedOut = false;
+        beamAttempts = 0;
+        successfulBeamHits = 0;
+        cumulativeDetectedHeatSources = 0;
+        conveyorReversedAt = 0;
+        conveyorReversedLanes = [];
+        laneDirections.A = 1;
+        laneDirections.B = -1;
+        laneDirections.C = 1;
+        player.x = 640;
+        player.y = 310;
+        player.vx = 0;
+        player.vy = 0;
+        player.sensorOffsetX = 0;
+        player.sensorDepth = 90;
+        player.activeSensor = "A";
+        player.sensorAActive = true;
+        player.sensorBActive = true;
+        player.sensorCActive = true;
+        player.sensorAActivations = 0;
+        player.sensorBActivations = 0;
+        player.sensorCActivations = 0;
+        player.aimAngle = 0;
+        player.aimAngleB = 0;
+        player.aimAngleC = 0;
+        keys.clear();
+        heatSources.forEach((source) => {
+          source.discovered = false;
+          source.countedHit = false;
+          source.detectedForTotals = false;
+        });
+        const thermalCore = heatSources.find((source) => source.finalCore);
+        if (thermalCore) {
+          thermalCore.hidden = true;
+          thermalCore.discovered = false;
+        }
+        playTone(440, 0.14, "triangle", 0.06);
+      }
+
       window.addEventListener("resize", resize);
       window.addEventListener("keydown", (event) => {
         if (event.code === "KeyR" && level2TimedOut) {
@@ -1995,6 +2161,28 @@
       });
       window.addEventListener("keyup", (event) => keys.delete(event.code));
       canvas.addEventListener("pointerdown", (event) => {
+        canvasPoint(event);
+        if (victory && level === 2) {
+          const buttonY = world.height / 2 + 180;
+          if (
+            pointer.x >= world.width / 2 - 240 &&
+            pointer.x <= world.width / 2 - 20 &&
+            pointer.y >= buttonY - 24 &&
+            pointer.y <= buttonY + 24
+          ) {
+            window.location.reload();
+            return;
+          }
+          if (
+            pointer.x >= world.width / 2 + 20 &&
+            pointer.x <= world.width / 2 + 240 &&
+            pointer.y >= buttonY - 24 &&
+            pointer.y <= buttonY + 24
+          ) {
+            resetGame();
+            return;
+          }
+        }
         if (tutorialVisible) {
           tutorialVisible = false;
           playTone(440, 0.12, "triangle", 0.06);
