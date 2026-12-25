@@ -58,8 +58,8 @@
       const heatSources = [
         { x: 96, y: 404, radius: 32, discovered: false, phase: 0.2 },
         { x: 974, y: 404, radius: 32, discovered: false, phase: 1.7 },
-        { x: 520, y: 620, radius: 42, discovered: false, phase: 2.9 },
-        { x: 920, y: 590, radius: 38, discovered: false, phase: 4.1 }
+        { x: 210, y: 227, radius: 22, discovered: false, phase: 2.9, type: "sheave", name: "WEST SHEAVE" },
+        { x: 1060, y: 250, radius: 22, discovered: false, phase: 4.1, type: "sheave", name: "EAST SHEAVE" }
       ];
 
       const stars = Array.from({ length: 110 }, (_, i) => ({
@@ -71,6 +71,7 @@
 
       let lastTime = performance.now();
       let elapsed = 0;
+      let lockedSource = null;
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -112,6 +113,7 @@
 
       function update(dt) {
         elapsed += dt;
+        lockedSource = null;
 
         let ax = 0;
         let ay = 0;
@@ -173,15 +175,19 @@
         const beamEndY = sensorY + Math.cos(player.aimAngle) * beamLength;
 
         for (const source of heatSources) {
+          const sourceY = source.type === "sheave" ? cableY(source.x) : source.y;
           const distance = pointToSegmentDistance(
             source.x,
-            source.y,
+            sourceY,
             sensorX,
             sensorY,
             beamEndX,
             beamEndY
           );
-          if (distance < source.radius * 0.62) source.discovered = true;
+          if (distance < source.radius * 0.62) {
+            source.discovered = true;
+            lockedSource = source;
+          }
         }
       }
 
@@ -367,8 +373,20 @@
 
       function drawSheaveStation(x, side) {
         const y = cableY(x);
+        const source = heatSources.find((item) => item.type === "sheave" && item.x === x);
         ctx.save();
         ctx.translate(x, y);
+
+        if (source?.discovered) {
+          const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 58);
+          glow.addColorStop(0, "rgba(255, 218, 112, 0.72)");
+          glow.addColorStop(0.35, "rgba(255, 132, 68, 0.28)");
+          glow.addColorStop(1, "rgba(255, 132, 68, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, 58, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         ctx.fillStyle = "#19272d";
         ctx.fillRect(-4, 0, 8, 70);
@@ -662,8 +680,9 @@
           if (!source.discovered) continue;
 
           const pulse = 1 + Math.sin(elapsed * 4 + source.phase) * 0.12;
+          const sourceY = source.type === "sheave" ? cableY(source.x) : source.y;
           ctx.save();
-          ctx.translate(source.x, source.y);
+          ctx.translate(source.x, sourceY);
           ctx.scale(pulse, pulse);
 
           const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, source.radius);
@@ -715,6 +734,18 @@
         ctx.fillStyle = found > 0 ? "#ffc96b" : "#aabcc3";
         ctx.font = "700 13px Inter, system-ui, sans-serif";
         ctx.fillText(`HEAT SOURCES  ${found} / ${heatSources.length}`, world.width - 218, 112);
+
+        if (lockedSource) {
+          ctx.fillStyle = "rgba(92, 48, 24, 0.92)";
+          ctx.beginPath();
+          ctx.roundRect(world.width - 238, 138, 214, 46, 10);
+          ctx.fill();
+          ctx.fillStyle = "#ffe49a";
+          ctx.font = "700 12px Inter, system-ui, sans-serif";
+          ctx.fillText("BOLOMETER LOCK", world.width - 218, 157);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(lockedSource.name || "HEAT TARGET", world.width - 218, 175);
+        }
 
         ctx.restore();
       }
